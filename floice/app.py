@@ -380,6 +380,9 @@ def main() -> None:
 
     ui = ConsoleUI()
     controller = Controller(cfg, api_key, ui)
+    print(f"Settings file: {config.CONFIG_PATH}")
+    print(f"Shortcut from settings: {cfg['hotkey']}")
+    log.info("Starting with hotkey %s, settings %s", cfg["hotkey"], config.CONFIG_PATH)
     try:
         hotkey = HotkeyListener(
             cfg["hotkey"],
@@ -388,6 +391,7 @@ def main() -> None:
         )
         hotkey.start()
     except HotkeyError as exc:
+        log.error("%s", exc)
         sys.exit(str(exc))
 
     from .tray import Tray
@@ -398,7 +402,6 @@ def main() -> None:
     print(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
     print("or hold it down while you speak and let go to stop.")
     print("Quit with Ctrl+C here or from the tray icon.")
-    print(f"Settings: {config.CONFIG_PATH}")
     try:
         while not controller.quit_requested:
             try:
