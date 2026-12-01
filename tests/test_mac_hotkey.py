@@ -1,0 +1,50 @@
+"""Tests for the macOS shortcut logic. Pure Python, so they run on Windows too."""
+
+import pytest
+
+from floice.platforms import HotkeyError, mac_hotkey as m
+
+
+def test_parse_mac_hotkey():
+    assert m.parse_hotkey("ctrl+alt+d") == (m.CONTROL | m.OPTION, 2)
+    assert m.parse_hotkey("cmd+shift+space") == (m.COMMAND | m.SHIFT, 49)
+    assert m.parse_hotkey("option+F9") == (m.OPTION, 101)
+    assert m.parse_hotkey("win+d") == m.parse_hotkey("cmd+d")  # Windows configs keep working
+
+
+@pytest.mark.parametrize("bad", ["d", "ctrl+foo", "ctrl+alt", ""])
+def test_parse_mac_hotkey_rejects_bad_input(bad):
+    with pytest.raises(HotkeyError):
+        m.parse_hotkey(bad)
+
+
+def test_every_named_key_parses():
+    for name in m.KEY_NAMES.values():
+        m.parse_hotkey(f"ctrl+{name}")
+
+
+def test_hold_to_talk_press_and_release():
+    events = []
+    listener = m.HotkeyListener("ctrl+alt+d", lambda: events.append("press"),
+                                on_release=lambda held: events.append("release"))
+    caps_lock = 0x10000
+    assert listener._on_key("down", 2, m.CONTROL | m.OPTION | caps_lock, False)  # caps lock is ignored
+    assert listener._on_key("down", 2, m.CONTROL | m.OPTION, True)  # key repeat is swallowed
+    assert listener._on_key("up", 2, 0, False)
+    assert events == ["press", "release"]
+
+
+def test_other_keys_pass_through():
+    listener = m.HotkeyListener("ctrl+alt+d", lambda: None)
+    assert not listener._on_key("down", 2, m.CONTROL, False)  # missing Option
+    assert not listener._on_key("down", 3, m.CONTROL | m.OPTION, False)  # another key
+    assert not listener._on_key("up", 2, 0, False)  # a key up we never saw go down
+
+
+def test_key_recorder():
+    rec = m.KeyRecorder()
+    assert rec._on_key("down", 2, m.CONTROL | m.OPTION, False)
+    assert rec.result == ("ok", "ctrl+alt+d")
+    esc = m.KeyRecorder()
+    esc._on_key("down", m.ESCAPE, 0, False)
+    assert esc.result == ("cancel", None)

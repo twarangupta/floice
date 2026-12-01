@@ -1,4 +1,5 @@
-"""Settings and data paths. Everything lives in %APPDATA%\\Floice."""
+"""Settings and data paths. Everything lives in %APPDATA%\\Floice on Windows and in
+~/Library/Application Support/Floice on macOS."""
 
 from __future__ import annotations
 
@@ -6,18 +7,19 @@ import copy
 import json
 import logging
 import os
-from pathlib import Path
+
+from .platforms import system
 
 log = logging.getLogger(__name__)
 
 APP_NAME = "Floice"
-APP_DIR = Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+APP_DIR = system.app_dir(APP_NAME)
 CONFIG_PATH = APP_DIR / "config.json"
 HISTORY_PATH = APP_DIR / "history.txt"
 LOG_PATH = APP_DIR / "floice.log"
 
 DEFAULTS: dict = {
-    # Global shortcut. Modifiers: ctrl, alt, shift, win. Key: a-z, 0-9, f1-f24, space, etc.
+    # Global shortcut. Modifiers: ctrl, alt (Option on a Mac), shift, win (cmd on a Mac). Key: a-z, 0-9, f1-f24, space, etc.
     "hotkey": "ctrl+alt+d",
     # How the shortcut works:
     #   "toggle": press to start, press again to stop
@@ -26,10 +28,10 @@ DEFAULTS: dict = {
     "trigger_mode": "hold",
     # In "both" mode, a press longer than this counts as a hold.
     "hold_threshold_seconds": 0.5,
-    # Paste the text for you (presses Ctrl+V in the active window). The text is still
+    # Paste the text for you (presses Ctrl+V, or Cmd+V on a Mac, in the active window). The text is still
     # copied to the clipboard too. Turn off to only copy and paste yourself.
     "auto_paste": True,
-    # Look of Floice: "dark", "light" or "system" (match Windows).
+    # Look of Floice: "dark", "light" or "system" (match Windows or macOS).
     "theme": "dark",
     # Short beeps when recording starts and stops, and on errors.
     "sounds": True,
@@ -69,7 +71,7 @@ DEFAULTS: dict = {
     "max_pause_seconds": 0.6,
     # Remove "stop listening" if you say it at the end.
     "strip_stop_phrase": True,
-    # Microphone: null for the Windows default, or part of the device name, or its number.
+    # Microphone: null for the system default, or part of the device name, or its number.
     "input_device": None,
     # Recording stops by itself after this many seconds (Groq accepts up to 25 MB).
     "max_recording_seconds": 600,

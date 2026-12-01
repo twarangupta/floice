@@ -1,0 +1,331 @@
+"""macOS pieces: message box, single instance, open at login, sounds, light or dark mode,
+fonts, permissions and the no-focus overlay window.
+
+AppKit and Quartz come from PyObjC (installed only on macOS, see requirements.txt).
+"""
+
+from __future__ import annotations
+
+import logging
+import plistlib
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+
+def app_dir(name: str) -> Path:
+    return Path.home() / "Library" / "Application Support" / name
+
+
+# ---------------------------------------------------------------- messages and files
+
+def _applescript_text(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def show_message(title: str, text: str, error: bool = False) -> None:
+    """A native dialog, so problems are visible even without a console."""
+    script = (f"display dialog {_applescript_text(text)} with title {_applescript_text(title)} "
+              f'buttons {{"OK"}} default button "OK" with icon {"stop" if error else "note"}')
+    try:
+        subprocess.run(["osascript", "-e", script], capture_output=True, timeout=3600)
+    except Exception:
+        log.exception("Could not show a message")
+
+
+_lock_file = None
+
+
+def already_running() -> bool:
+    """Single instance check with a lock file (released by the system when Floice exits)."""
+    global _lock_file
+    import fcntl
+    from .. import config
+    config.APP_DIR.mkdir(parents=True, exist_ok=True)
+    _lock_file = open(config.APP_DIR / "floice.lock", "w")
+    try:
+        fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    return False
+
+
+def open_text_file(path: Path) -> None:
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        subprocess.Popen(["open", "-t", str(path)])
+    except OSError:
+        log.exception("Could not open %s", path)
+
+
+def play_sound(path: Path) -> None:
+    subprocess.Popen(["afplay", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- permissions
+
+ACCESSIBILITY_HELP = (
+    "Floice needs Accessibility permission for the shortcut and for pasting.\n\n"
+    "Open System Settings > Privacy & Security > Accessibility, turn on Floice, "
+    "then quit Floice and open it again."
+)
+
+
+def is_trusted() -> bool:
+    """True if Floice may watch the shortcut and press Cmd+V (Accessibility permission)."""
+    try:
+        from ApplicationServices import AXIsProcessTrusted
+        return bool(AXIsProcessTrusted())
+    except Exception:
+        log.debug("Could not check Accessibility permission", exc_info=True)
+        return True  # do not block on a failed check
+
+
+def request_permissions() -> None:
+    """Ask for Accessibility permission once (macOS shows its own prompt)."""
+    try:
+        from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+        if not AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}):
+            log.info("Accessibility permission not granted yet")
+    except Exception:
+        log.debug("Could not request Accessibility permission", exc_info=True)
+
+
+def activate_app() -> None:
+    """Bring Floice to the front, so a window it opens (Settings, the key prompt) gets focus."""
+    try:
+        from AppKit import NSApplication
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+    except Exception:
+        log.debug("Could not activate Floice", exc_info=True)
+
+
+def open_accessibility_settings() -> None:
+    subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+
+
+# ---------------------------------------------------------------- open at login
+
+AGENT_LABEL = "app.floice.login"
+AGENT_PATH = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"
+
+
+def _program() -> list[str]:
+    if getattr(sys, "frozen", False):
+        exe = Path(sys.executable).resolve()
+        app = next((p for p in exe.parents if p.suffix == ".app"), None)
+        return ["/usr/bin/open", "-a", str(app)] if app else [str(exe)]
+    script = Path(__file__).resolve().parents[2] / "scripts" / "run.pyw"
+    return [sys.executable, str(script)]
+
+
+def startup_command() -> str:
+    return shlex.join(_program())
+
+
+def read_startup() -> str | None:
+    try:
+        with open(AGENT_PATH, "rb") as f:
+            return shlex.join(plistlib.load(f).get("ProgramArguments", []))
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+
+
+def write_startup(enabled: bool) -> None:
+    if enabled:
+        AGENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with open(AGENT_PATH, "wb") as f:
+            plistlib.dump({"Label": AGENT_LABEL, "ProgramArguments": _program(),
+                           "RunAtLoad": True, "ProcessType": "Interactive"}, f)
+    else:
+        AGENT_PATH.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- look
+
+def uses_light_theme() -> bool:
+    try:
+        out = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"],
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout.strip().lower() != "dark"
+    except Exception:
+        return False
+
+
+def apply_menus(mode: str | None) -> None:
+    """The menu bar menu follows macOS by itself."""
+
+
+def title_bar(window, dark: bool) -> None:
+    """macOS draws the title bar itself."""
+
+
+# Settings window fonts. Tk on macOS measures in points, so sizes are scaled up a little.
+UI_FONTS = {
+    "text": ("SF Pro Text", "SF Pro", "Helvetica Neue"),
+    "strong": ("SF Pro Text", "SF Pro", "Helvetica Neue"),
+    "display": ("SF Pro Display", "SF Pro", "Helvetica Neue"),
+    "small": ("SF Pro Text", "SF Pro", "Helvetica Neue"),
+}
+UI_FONT_FALLBACK = "Helvetica Neue"
+UI_FONT_SCALE = 1.3
+UI_BOLD = ("strong", "display")
+
+_REGULAR = [("/System/Library/Fonts/SFNS.ttf", 0, "Regular"),
+            ("/System/Library/Fonts/Helvetica.ttc", 0, None),
+            ("/System/Library/Fonts/Supplemental/Arial.ttf", 0, None),
+            ("/Library/Fonts/Arial.ttf", 0, None)]
+_BOLD = [("/System/Library/Fonts/SFNS.ttf", 0, "Semibold"),
+         ("/System/Library/Fonts/Helvetica.ttc", 1, None),
+         ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 0, None),
+         ("/Library/Fonts/Arial Bold.ttf", 0, None)]
+
+
+def load_font(px: float, bold: bool = False):
+    """Pillow font for the overlay."""
+    from PIL import ImageFont
+    for path, index, variation in (_BOLD if bold else _REGULAR):
+        try:
+            font = ImageFont.truetype(path, max(8, round(px)), index=index)
+        except OSError:
+            continue
+        if variation:
+            try:
+                font.set_variation_by_name(variation)
+            except Exception:
+                pass
+        return font
+    return ImageFont.load_default()
+
+
+# ---------------------------------------------------------------- display
+
+def enable_dpi_awareness() -> None:
+    """Not needed on macOS."""
+
+
+def refresh_rate() -> int:
+    try:
+        from AppKit import NSScreen
+        hz = int(NSScreen.mainScreen().maximumFramesPerSecond())
+    except Exception:
+        hz = 60
+    return max(60, min(120, hz or 60))
+
+
+def precise_timers(on: bool) -> None:
+    """Not needed on macOS."""
+
+
+def work_area_at_cursor(root=None) -> tuple[int, int, int, int]:
+    """Visible area (screen minus menu bar and Dock) of the screen under the mouse,
+    in Tk coordinates (top left of the main screen is 0, 0)."""
+    try:
+        from AppKit import NSEvent, NSScreen
+        mouse = NSEvent.mouseLocation()
+        screens = NSScreen.screens()
+        main_h = screens[0].frame().size.height
+        chosen = screens[0]
+        for screen in screens:
+            f = screen.frame()
+            if (f.origin.x <= mouse.x <= f.origin.x + f.size.width
+                    and f.origin.y <= mouse.y <= f.origin.y + f.size.height):
+                chosen = screen
+                break
+        v = chosen.visibleFrame()
+        left = int(v.origin.x)
+        top = int(main_h - (v.origin.y + v.size.height))
+        return left, top, left + int(v.size.width), top + int(v.size.height)
+    except Exception:
+        log.debug("Could not read the screen size", exc_info=True)
+        if root is not None:
+            return 0, 25, root.winfo_screenwidth(), root.winfo_screenheight()
+        return 0, 25, 1440, 900
+
+
+TRAY_CORNER = "top"  # the menu bar icon is at the top right
+
+
+# ---------------------------------------------------------------- overlay window
+
+class OverlayWindow:
+    """The overlay's Tk root window on macOS: a floating panel that does not activate
+    Floice, so the app you are typing in keeps the keyboard. Uses real transparency."""
+
+    def __init__(self, root, key: str):
+        import tkinter as tk
+        self.root = root
+        self._shown = False
+        root.withdraw()
+        styled = False
+        for attrs in ("noActivates", "none"):
+            try:
+                root.tk.call("::tk::unsupported::MacWindowStyle", "style", root._w, "help", attrs)
+                styled = True
+                break
+            except tk.TclError:
+                continue
+        if not styled:
+            log.warning("Could not make the overlay a non-activating panel")
+            root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        self.rgba = True
+        self._bg = "systemTransparent"
+        try:
+            root.attributes("-transparent", True)
+            root.configure(bg=self._bg)
+        except tk.TclError:
+            log.warning("Transparent windows not available, using a solid background")
+            self.rgba = False
+            self._bg = key
+            root.configure(bg=key)
+        root.attributes("-alpha", 0.0)
+
+    def background(self, key: str) -> str:
+        return self._bg
+
+    def realize(self, alpha: float) -> None:
+        self.root.attributes("-alpha", alpha)
+
+    def set_key(self, key: str) -> None:
+        if not self.rgba:
+            self._bg = key
+            self.root.configure(bg=key)
+
+    def is_visible(self) -> bool:
+        return self._shown
+
+    def place(self, x: int, y: int, w: int, h: int) -> None:
+        self.root.geometry(f"{w}x{h}+{x}+{y}")
+        if not self._shown:
+            self.root.deiconify()
+            self.root.attributes("-topmost", True)
+            self._shown = True
+
+    def hide(self) -> None:
+        if self._shown:
+            self.root.withdraw()
+            self._shown = False
+
+
+# ---------------------------------------------------------------- menu bar icon
+
+def tray_options() -> dict:
+    return {}
+
+
+def show_tray(icon) -> None:
+    """AppKit must only be used from the main thread, so show the icon here instead of
+    letting pystray do it from its setup thread. Tk's event loop drives the menu."""
+    icon.run_detached(setup=lambda _icon: None)
+    icon.visible = True
+
+
+def hide_tray(icon) -> None:
+    icon.visible = False
+

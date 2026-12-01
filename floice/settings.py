@@ -1,20 +1,20 @@
 """Settings window, laid out like Windows 11 Settings: a sidebar on the left and simple
 rows on the right (name and a short description on the left, the control on the right).
-Uses the Sun Valley ttk theme and the Windows 11 font (Segoe UI Variable)."""
+Uses the Sun Valley ttk theme and the system font (Segoe UI Variable, SF Pro on a Mac)."""
 
 from __future__ import annotations
 
 import copy
-import ctypes
 import logging
-import subprocess
 import tkinter as tk
 import tkinter.font as tkfont
 import webbrowser
 from tkinter import ttk
 
 from . import config, startup, theme
-from .hotkey import HotkeyError, parse_hotkey
+from .hotkey import HotkeyError, KeyRecorder, parse_hotkey
+from .platforms import (DEFAULT_MIC_LABEL, IS_MAC, MATCH_SYSTEM_LABEL, MODIFIER_ORDER, OS_NAME, PASTE_KEYS,
+                        STARTUP_LABEL, THIS_COMPUTER, pretty_hotkey, system)
 
 log = logging.getLogger(__name__)
 
@@ -23,11 +23,11 @@ MODES = [
     ("hold", "Hold while you talk"),
     ("both", "Tap to toggle, or hold to talk"),
 ]
-APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", "Match Windows")]
+APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", MATCH_SYSTEM_LABEL)]
 LANGUAGES = [("en", "English"), ("", "Hinglish or other (auto detect)")]
 MODELS = [("whisper-large-v3-turbo", "Fast (recommended)"), ("whisper-large-v3", "Most accurate")]
 PREVIEW = [2, 3, 4, 5, 6, 8, 10]
-DEFAULT_MIC = "Windows default"
+DEFAULT_MIC = DEFAULT_MIC_LABEL
 
 MOD_KEYS = {
     "Control_L": "ctrl", "Control_R": "ctrl", "Alt_L": "alt", "Alt_R": "alt",
@@ -46,11 +46,11 @@ PAGES = [("general", "General"), ("speech", "Speech"), ("account", "Account")]
 
 
 def pretty(hotkey: str) -> str:
-    return " + ".join(p.capitalize() if len(p) > 1 else p.upper() for p in hotkey.split("+"))
+    return pretty_hotkey(hotkey, sep=" + ")
 
 
 def input_devices() -> list[str]:
-    """Names of microphones, without the duplicates other Windows audio APIs add."""
+    """Names of microphones, without the duplicates other audio APIs add (on Windows)."""
     try:
         import sounddevice as sd
         default = sd.query_devices(kind="input")
@@ -67,7 +67,7 @@ def input_devices() -> list[str]:
 
 def _family(root, *names: str) -> str:
     available = set(tkfont.families(root))
-    return next((n for n in names if n in available), "Segoe UI")
+    return next((n for n in names if n in available), system.UI_FONT_FALLBACK)
 
 
 class SettingsWindow:
@@ -88,6 +88,8 @@ class SettingsWindow:
         self.runtime = runtime
         self.cfg = copy.deepcopy(runtime.cfg)
         self._capturing = False
+        self._recorder = None  # KeyRecorder while recording a new shortcut on a Mac
+        self._checking_key = False  # True while the Groq key check runs
         self._held_mods: set[str] = set()
         self._themed: list[tuple[tk.Label, str]] = []
 
@@ -95,17 +97,18 @@ class SettingsWindow:
         self.pal = theme.WINDOW[self.look]
         self._set_ttk_theme(self.look)
 
-        # One font family everywhere (Windows 11's Segoe UI Variable, Segoe UI on Windows 10).
-        text = _family(root, "Segoe UI Variable Text", "Segoe UI")
-        strong = _family(root, "Segoe UI Variable Text Semibold", "Segoe UI Semibold")
-        display = _family(root, "Segoe UI Variable Display Semib", "Segoe UI Semibold")
-        small = _family(root, "Segoe UI Variable Small", "Segoe UI")
-        self.f_page = (display, 20)
-        self.f_brand = (display, 13)
-        self.f_body = (text, 10)
-        self.f_strong = (strong, 10)
-        self.f_small = (small, 9)
-        self.f_nav = (text, 10)
+        # One font family everywhere (Segoe UI Variable on Windows 11, SF Pro on a Mac).
+        def font(kind: str, size: float) -> tuple:
+            family = _family(root, *system.UI_FONTS[kind])
+            spec = (family, round(size * system.UI_FONT_SCALE))
+            return spec + ("bold",) if kind in system.UI_BOLD else spec
+
+        self.f_page = font("display", 20)
+        self.f_brand = font("display", 13)
+        self.f_body = font("text", 10)
+        self.f_strong = font("strong", 10)
+        self.f_small = font("small", 9)
+        self.f_nav = font("text", 10)
 
         win = self.win = tk.Toplevel(root)
         win.title("Floice Settings")
@@ -173,7 +176,7 @@ class SettingsWindow:
         win.bind("<KeyPress>", self._on_key_press)
         win.bind("<KeyRelease>", self._on_key_release)
         win.update_idletasks()
-        theme.title_bar(ctypes.windll.user32.GetParent(win.winfo_id()), self.look == "dark")
+        theme.title_bar(win, self.look == "dark")
         ww, wh = win.winfo_reqwidth(), win.winfo_reqheight()
         x = (win.winfo_screenwidth() - ww) // 2
         y = max(20, (win.winfo_screenheight() - wh) // 3)
@@ -219,11 +222,12 @@ class SettingsWindow:
         self.show_page(self._page)
         self.vocab.config(bg=self.pal["card"], fg=self.pal["text"], insertbackground=self.pal["text"],
                           highlightbackground=self.pal["field_border"], highlightcolor=self.pal["focus"])
-        theme.title_bar(ctypes.windll.user32.GetParent(self.win.winfo_id()), look == "dark")
+        theme.title_bar(self.win, look == "dark")
 
     def bring_to_front(self) -> None:
         # Windows does not let background apps steal the foreground, so go on top briefly.
         win = self.win
+        system.activate_app()
         win.deiconify()
         win.attributes("-topmost", True)
         win.lift()
@@ -348,11 +352,11 @@ class SettingsWindow:
 
         self._group(page, "Behaviour")
         self.auto_paste = self._toggle(page, "Paste automatically",
-                                       "Floice presses Ctrl+V for you, never Enter.",
+                                       f"Floice presses {PASTE_KEYS} for you, never Enter.",
                                        self.cfg.get("auto_paste", True))
         self.sounds = self._toggle(page, "Sounds", "A soft chime on start and stop.",
                                    self.cfg.get("sounds", True))
-        self.autostart = self._toggle(page, "Start with Windows", "Starts by itself when you log in.",
+        self.autostart = self._toggle(page, STARTUP_LABEL, "Starts by itself when you log in.",
                                       startup.is_enabled())
         seconds = int(float(self.cfg.get("preview_seconds") or 4))
         self.preview = self._choice(page, "Preview time", "How long the text stays on screen.",
@@ -360,7 +364,7 @@ class SettingsWindow:
 
         self._group(page, "Appearance")
         look_now = next((label for v, label in APPEARANCE if v == self.cfg.get("theme", "dark")), "Dark")
-        self.appearance = self._choice(page, "Theme", "Dark, light, or the same as Windows.",
+        self.appearance = self._choice(page, "Theme", f"Dark, light, or the same as {OS_NAME}.",
                                        [label for _v, label in APPEARANCE], look_now, width=16,
                                        command=self._preview_appearance)
         return page
@@ -404,7 +408,7 @@ class SettingsWindow:
         page = self._page_frame("Account")
 
         self._group(page, "Groq API key")
-        self._label(page, "Floice uses your own free Groq key. It is saved only on this PC.").pack(
+        self._label(page, f"Floice uses your own free Groq key. It is saved only on {THIS_COMPUTER}.").pack(
             anchor="w", pady=(0, 8))
         self.key = tk.StringVar(value=self.cfg.get("api_key", ""))
         self.key_entry = ttk.Entry(page, textvariable=self.key, show="•", font=self.f_body)
@@ -426,13 +430,7 @@ class SettingsWindow:
 
     @staticmethod
     def _notepad(path) -> None:
-        try:
-            if not path.exists():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-            subprocess.Popen(["notepad.exe", str(path)])
-        except OSError:
-            log.exception("Could not open %s", path)
+        system.open_text_file(path)
 
     def _preview_appearance(self) -> None:
         value = next(v for v, label in APPEARANCE if label == self.appearance.get())
@@ -447,10 +445,44 @@ class SettingsWindow:
         self.keycap.config(text="Press keys...")
         self._color(self.keycap, "capture")
         self.change_btn.config(state="disabled")
+        if KeyRecorder is not None:  # macOS: listen to the keyboard directly
+            self._recorder = KeyRecorder()
+            error = self._recorder.start()
+            if error:
+                self._recorder = None
+                self._end_capture(None, error)
+                return
+            self.hotkey_hint.config(text="Hold Control, Option, Shift or Command and press a key. Esc cancels.")
+            self.win.after(50, self._poll_recorder)
+            return
         self.hotkey_hint.config(text="Hold Ctrl, Alt, Shift or Win and press a key. Esc cancels.")
         self.win.focus_force()
 
+    def _poll_recorder(self) -> None:
+        recorder = self._recorder
+        if recorder is None or not self._capturing:
+            return
+        if recorder.result is None:
+            self.win.after(50, self._poll_recorder)
+            return
+        kind, combo = recorder.result
+        if kind == "cancel":
+            self._end_capture(None, "Kept your current shortcut.")
+            return
+        if kind == "error":
+            self._end_capture(None, combo or "")
+            return
+        try:
+            parse_hotkey(combo)
+        except HotkeyError as exc:
+            self._end_capture(None, str(exc))
+            return
+        self._end_capture(combo, "New shortcut. Click Save to use it.")
+
     def _end_capture(self, new_hotkey: str | None, message: str = "") -> None:
+        if self._recorder is not None:
+            self._recorder.stop()
+            self._recorder = None
         self._capturing = False
         self._held_mods = set()
         self.runtime.resume_hotkey()
@@ -464,6 +496,8 @@ class SettingsWindow:
     def _on_key_press(self, event) -> str | None:
         if not self._capturing:
             return None
+        if IS_MAC:
+            return "break"  # the KeyRecorder handles keys on a Mac
         sym = event.keysym
         if sym in MOD_KEYS:
             self._held_mods.add(MOD_KEYS[sym])
@@ -503,7 +537,7 @@ class SettingsWindow:
 
     @staticmethod
     def _ordered(mods) -> list[str]:
-        return [m for m in ("ctrl", "alt", "shift", "win") if m in mods]
+        return [m for m in MODIFIER_ORDER if m in mods]
 
     # ------------------------------------------------------------ save
 
@@ -542,17 +576,27 @@ class SettingsWindow:
             self.show_page("account")
             self.status.config(text="The API key cannot be empty.")
             return
-        if key != (self.runtime.cfg.get("api_key") or ""):
-            from .transcriber import validate_key
-            self.status.config(text="Checking the key with Groq...")
-            self.win.update()
-            ok, msg = validate_key(key)
-            if not ok:
-                self.show_page("account")
-                self.status.config(text=f"That key did not work: {msg}")
-                return
         new["api_key"] = key
+        if key != (self.runtime.cfg.get("api_key") or ""):
+            if self._checking_key:
+                return
+            from .transcriber import check_key_in_background
+            self.status.config(text="Checking the key with Groq...")
+            self._checking_key = True
 
+            def checked(ok, msg):
+                self._checking_key = False
+                if not ok:
+                    self.show_page("account")
+                    self.status.config(text=f"That key did not work: {msg}")
+                    return
+                self._finish_save(new)
+
+            check_key_in_background(self.win, key, checked)
+            return
+        self._finish_save(new)
+
+    def _finish_save(self, new: dict) -> None:
         error = self.runtime.apply_settings(new, autostart=bool(self.autostart.get()))
         if error:
             self.show_page("general")

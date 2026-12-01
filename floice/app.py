@@ -7,7 +7,6 @@ put events into `events`; the main thread handles them in `handle()` and calls
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import queue
 import sys
@@ -22,6 +21,7 @@ import pyperclip
 
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
+from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, system
 from .recorder import Recorder, RecorderError, Recording
 from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
@@ -42,7 +42,8 @@ def clipboard_read() -> str | None:
     """Current clipboard text ('' if empty or not text), or None if it could not be read."""
     for attempt in range(5):
         try:
-            return pyperclip.paste()
+            text = pyperclip.paste()
+            return text if text is not None else ""  # macOS gives None when the clipboard is empty
         except pyperclip.PyperclipException:
             time.sleep(0.05 * (attempt + 1))
     log.warning("Could not read the clipboard")
@@ -112,7 +113,7 @@ class ConsoleUI:
         self._line("Transcribing...")
 
     def show_preview(self, text: str, pasted: bool = False) -> None:
-        self._line("Pasted (also on the clipboard):" if pasted else "Copied. Ctrl+V to paste:")
+        self._line("Pasted (also on the clipboard):" if pasted else f"Copied. {PASTE_KEYS} to paste:")
         print("  " + text)
 
     def show_notice(self, text: str) -> None:
@@ -348,7 +349,7 @@ class Controller:
             self.ui.show_error(str(exc), can_retry=False)
             return
         self.previous_clipboard = previous
-        self.ui.show_notice("Copied from recent. Ctrl+V to paste.")
+        self.ui.show_notice(f"Copied from recent. {PASTE_KEYS} to paste.")
 
     def undo(self) -> None:
         """Put back what was on the clipboard before the last transcript."""
@@ -390,7 +391,6 @@ def setup_logging(console: bool) -> None:
 # ---------------------------------------------------------------- startup helpers
 
 HAS_CONSOLE = sys.stdout is not None  # False when started with pythonw (scripts/run.bat)
-_instance_mutex = None
 
 
 def say(text: str) -> None:
@@ -399,19 +399,13 @@ def say(text: str) -> None:
 
 
 def show_message(title: str, text: str, error: bool = False) -> None:
-    """A Windows message box, so problems are visible even without a console."""
+    """A native message box, so problems are visible even without a console."""
     say(text)
-    flags = 0x10 if error else 0x40  # MB_ICONERROR / MB_ICONINFORMATION
-    ctypes.windll.user32.MessageBoxW(None, text, title, flags | 0x10000)  # MB_SETFOREGROUND
+    system.show_message(title, text, error)
 
 
 def already_running() -> bool:
-    """Single instance check with a named mutex."""
-    global _instance_mutex
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _instance_mutex = kernel32.CreateMutexW(None, False, "Local\\Floice.SingleInstance")
-    return ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+    return system.already_running()
 
 
 def ask_api_key(root, cfg: dict) -> str | None:
@@ -419,7 +413,7 @@ def ask_api_key(root, cfg: dict) -> str | None:
     import tkinter as tk
     import webbrowser
 
-    from .transcriber import validate_key
+    from .transcriber import check_key_in_background
 
     result: dict = {"key": None}
     win = tk.Toplevel(root)
@@ -427,14 +421,16 @@ def ask_api_key(root, cfg: dict) -> str | None:
     win.resizable(False, False)
     win.attributes("-topmost", True)
     pad = {"padx": 16}
-    font = ("Segoe UI", 10)
+    size = round(10 * system.UI_FONT_SCALE)
+    font = (system.UI_FONT_FALLBACK, size)
 
     tk.Label(win, text="Floice needs a free Groq API key to turn speech into text.",
-             font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(16, 4), **pad)
+             font=(system.UI_FONT_FALLBACK, size, "bold") if "strong" in system.UI_BOLD
+             else (system.UI_FONTS["strong"][-1], size)).pack(anchor="w", pady=(16, 4), **pad)
     link = tk.Label(win, text="Get one at console.groq.com/keys", fg="#2563eb", cursor="hand2", font=font)
     link.pack(anchor="w", **pad)
     link.bind("<Button-1>", lambda _e: webbrowser.open("https://console.groq.com/keys"))
-    tk.Label(win, text="Paste it here (it is saved on this PC only):", font=font).pack(anchor="w", pady=(12, 4), **pad)
+    tk.Label(win, text=f"Paste it here (it is saved on {THIS_COMPUTER} only):", font=font).pack(anchor="w", pady=(12, 4), **pad)
     entry = tk.Entry(win, show="\u2022", width=52, font=font)
     entry.pack(anchor="w", **pad)
     status = tk.Label(win, text="", fg="#b91c1c", font=font)
@@ -447,25 +443,33 @@ def ask_api_key(root, cfg: dict) -> str | None:
         if not key:
             status.config(text="Please paste your key first.")
             return
+        if str(save_button["state"]) == "disabled":
+            return  # a check is already running
         status.config(text="Checking the key with Groq...", fg="#555555")
-        win.update()
-        ok, msg = validate_key(key)
-        if not ok:
-            status.config(text=f"That key did not work: {msg}", fg="#b91c1c")
-            return
-        cfg["api_key"] = key
-        config.save_config(cfg)
-        result["key"] = key
-        win.destroy()
+        save_button.config(state="disabled")
+
+        def checked(ok, msg):
+            if not ok:
+                save_button.config(state="normal")
+                status.config(text=f"That key did not work: {msg}", fg="#b91c1c")
+                return
+            cfg["api_key"] = key
+            config.save_config(cfg)
+            result["key"] = key
+            win.destroy()
+
+        check_key_in_background(win, key, checked)
 
     tk.Button(buttons, text="Cancel", width=10, command=win.destroy).pack(side="right", padx=(8, 0))
-    tk.Button(buttons, text="Save", width=10, command=save, default="active").pack(side="right")
+    save_button = tk.Button(buttons, text="Save", width=10, command=save, default="active")
+    save_button.pack(side="right")
     entry.bind("<Return>", save)
     win.protocol("WM_DELETE_WINDOW", win.destroy)
     win.update_idletasks()
     x = (win.winfo_screenwidth() - win.winfo_width()) // 2
     y = (win.winfo_screenheight() - win.winfo_height()) // 3
     win.geometry(f"+{x}+{y}")
+    system.activate_app()
     win.focus_force()
     entry.focus_set()
     root.wait_window(win)
@@ -503,6 +507,18 @@ def selftest(out_path: str) -> None:
         return pystray.Icon.__module__
 
     check("groq", lambda: __import__("groq").__version__)
+
+    def groq_network():
+        # A made-up key: Groq must answer "rejected". "Can't reach Groq" means the
+        # built app cannot make HTTPS calls (certificates, network).
+        from .transcriber import validate_key
+        start = time.monotonic()
+        ok, msg = validate_key("gsk_selftest_not_a_real_key", timeout=15)
+        if "rejected" not in msg:
+            raise RuntimeError(msg)
+        return f"ok ({time.monotonic() - start:.1f} s)"
+
+    check("groq_network", groq_network)
     check("audio", audio)
     check("tkinter", tk_check)
     check("pystray", tray_backend)
@@ -518,6 +534,82 @@ def selftest(out_path: str) -> None:
         r.destroy()
 
     check("settings_theme", theme)
+
+    def overlay():
+        import gc
+        import tkinter as tk
+        from .overlay import Overlay
+        r = tk.Tk()
+        r.withdraw()
+        o = Overlay(r, on_cancel=lambda: None, on_undo=lambda: None, on_retry=lambda: None)
+        o.show_listening()
+        o.update_listening(1.0, 0.5)
+        o.step()
+        o.show_preview("Hello from the self-test", pasted=True)
+        o.step()
+        o.hide()
+        o.close()
+        r.destroy()
+        result = f"ok ({o.fps} fps, rgba={o.window.rgba})"
+        del o, r
+        gc.collect()  # free Tk objects here, not later on another thread
+        return result
+
+    def hotkey_backend():
+        from .hotkey import HotkeyListener, parse_hotkey
+        parse_hotkey("ctrl+alt+d")
+        return HotkeyListener.__module__
+
+    def tray():
+        from .tray import Tray
+
+        class Stub:
+            recent = ["Hello"]
+
+            def post(self, *event):
+                pass
+
+        t = Tray(Stub(), "ctrl+alt+d")
+        t.start()
+        t.set_recording(True)
+        t.set_recording(False)
+        t.refresh()
+        t.stop()
+
+    def hotkey_events():
+        """macOS: press Control+Option+F19 with synthetic key events and check that the
+        shortcut sees the press and the release (hold to talk)."""
+        import Quartz
+        from .hotkey import HotkeyListener
+        from .platforms.mac_hotkey import CONTROL, OPTION
+        got: list = []
+        listener = HotkeyListener("ctrl+alt+f19", lambda: got.append("press"),
+                                  on_release=lambda held: got.append("release"))
+        listener.start()
+        try:
+            source = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateHIDSystemState)
+            for down in (True, False):
+                event = Quartz.CGEventCreateKeyboardEvent(source, 80, down)  # F19
+                Quartz.CGEventSetFlags(event, CONTROL | OPTION)
+                Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+                time.sleep(0.3)
+            deadline = time.monotonic() + 3
+            while len(got) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+        finally:
+            listener.stop()
+        if got != ["press", "release"]:
+            return f"FAILED: saw {got}"
+
+    check("overlay", overlay)
+    check("hotkey_backend", hotkey_backend)
+    check("paste_backend", lambda: __import__("floice.paste", fromlist=["x"]).paste_now.__module__)
+    if IS_MAC:
+        check("quartz", lambda: __import__("Quartz").CGEventTapCreate and "ok")
+        check("appkit", lambda: __import__("AppKit").NSWorkspace and "ok")
+        check("accessibility_api", lambda: f"ok (trusted={system.is_trusted()})")
+        check("tray", tray)  # menu bar icon shown from the main thread
+        check("hotkey_events", hotkey_events)
     check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
     results["frozen"] = bool(getattr(sys, "frozen", False))
     with open(out_path, "w", encoding="utf-8") as f:
@@ -619,8 +711,9 @@ def main() -> None:
         return
     setup_logging(console=HAS_CONSOLE)
     if already_running():
-        show_message("Floice", "Floice is already running. Look for the mic icon near the clock.")
+        show_message("Floice", f"Floice is already running. Look for the mic icon {TRAY_PLACE}.")
         return
+    system.request_permissions()  # macOS asks for Accessibility once (shortcut and paste)
 
     from .overlay import Overlay, enable_dpi_awareness
     enable_dpi_awareness()  # before Tk is created
@@ -656,8 +749,12 @@ def main() -> None:
         runtime.start_hotkey(cfg["hotkey"])
     except HotkeyError as exc:
         log.error("%s", exc)
-        show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings (right-click the "
-                     "mic icon near the clock).", error=True)
+        if IS_MAC and not system.is_trusted():
+            system.open_accessibility_settings()
+            show_message("Floice", system.ACCESSIBILITY_HELP, error=True)
+        else:
+            show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings ({SETTINGS_HOW}).",
+                         error=True)
 
     from .tray import Tray
     tray = Tray(controller, cfg["hotkey"])
@@ -694,7 +791,8 @@ def main() -> None:
             else:
                 root.after(30, pump)
 
-    say(f"Floice is running. Press {cfg['hotkey']} to dictate. Change it in Settings from the tray icon.")
+    say(f"Floice is running. Press {cfg['hotkey']} to dictate. Change it in Settings from the mic icon "
+        f"{TRAY_PLACE}.")
     say("Quit with Ctrl+C here or from the tray icon.")
     root.after(30, pump)
     try:

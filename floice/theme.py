@@ -1,4 +1,4 @@
-"""Floice look: dark (default), light, or match Windows.
+"""Floice look: dark (default), light, or match the system (Windows or macOS).
 
 Colour rule used everywhere:
     grey  = surfaces and text
@@ -9,9 +9,9 @@ Colour rule used everywhere:
 
 from __future__ import annotations
 
-import ctypes
 import logging
-import winreg
+
+from .platforms import system
 
 log = logging.getLogger(__name__)
 
@@ -60,13 +60,8 @@ WINDOW = {
 }
 
 
-def windows_uses_light() -> bool:
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 1
-    except OSError:
-        return False
+def system_uses_light() -> bool:
+    return system.uses_light_theme()
 
 
 def resolve(mode: str | None) -> str:
@@ -74,26 +69,15 @@ def resolve(mode: str | None) -> str:
     if mode == "light":
         return "light"
     if mode == "system":
-        return "light" if windows_uses_light() else "dark"
+        return "light" if system_uses_light() else "dark"
     return "dark"
 
 
 def apply_menus(mode: str | None) -> None:
-    """Dark or light native menus (the tray menu). Windows 10 1903 and newer."""
-    value = {"dark": 2, "light": 3, "system": 1}.get(mode or "dark", 2)  # ForceDark / ForceLight / AllowDark
-    try:
-        uxtheme = ctypes.WinDLL("uxtheme")
-        set_preferred_app_mode = uxtheme[135]
-        set_preferred_app_mode.argtypes = [ctypes.c_int]
-        set_preferred_app_mode(value)
-        uxtheme[136]()  # FlushMenuThemes
-    except Exception:
-        log.debug("Menu theme not available", exc_info=True)
+    """Dark or light native menus (the tray menu on Windows)."""
+    system.apply_menus(mode)
 
 
-def title_bar(hwnd: int, dark: bool) -> None:
-    try:
-        value = ctypes.c_int(1 if dark else 0)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
-    except Exception:
-        pass
+def title_bar(window, dark: bool) -> None:
+    """Dark or light title bar for a Tk window (Windows only)."""
+    system.title_bar(window, dark)

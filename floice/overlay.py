@@ -1,8 +1,7 @@
 """Floating overlay: a small dark pill near the bottom of the screen.
 
-It never takes keyboard focus, so the app you are typing in stays active. The
-window gets WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST and is shown and
-hidden with ShowWindow(SW_SHOWNOACTIVATE / SW_HIDE) instead of Tk's own calls.
+It never takes keyboard focus, so the app you are typing in stays active. How the
+window is made that way differs per platform; see OverlayWindow in floice/platforms.
 
 Every frame is drawn with Pillow at 3x size and scaled down, which gives smooth,
 anti-aliased shapes. Tk only shows the finished image.
@@ -12,94 +11,23 @@ All methods must be called on the Tk (main) thread.
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import math
-import os
 import time
 import tkinter as tk
-from ctypes import wintypes
-from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageTk
+
+from .platforms import PASTE_KEYS, pretty_hotkey, system
 
 log = logging.getLogger(__name__)
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.GetParent.argtypes = [wintypes.HWND]
-user32.GetParent.restype = wintypes.HWND
-user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
-user32.GetWindowLongW.restype = ctypes.c_long
-user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
-user32.SetWindowLongW.restype = ctypes.c_long
-user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
-user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
-user32.MonitorFromPoint.restype = wintypes.HANDLE
-
-GWL_EXSTYLE = -20
-WS_EX_TOPMOST = 0x00000008
-WS_EX_TOOLWINDOW = 0x00000080
-WS_EX_APPWINDOW = 0x00040000
-WS_EX_NOACTIVATE = 0x08000000
-SW_HIDE = 0
-SW_SHOWNOACTIVATE = 4
-HWND_TOPMOST = wintypes.HWND(-1)
-SWP_NOACTIVATE = 0x0010
-SWP_SHOWWINDOW = 0x0040
-MONITOR_DEFAULTTONEAREST = 2
-
-
-class MONITORINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
-
-
-def enable_dpi_awareness() -> None:
-    """Call before creating Tk so text is sharp on scaled displays."""
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        try:
-            user32.SetProcessDPIAware()
-        except Exception:
-            pass
-
-
-def refresh_rate() -> int:
-    """Refresh rate of the main display in Hz (60 if unknown), capped at 144."""
-    try:
-        gdi32 = ctypes.WinDLL("gdi32")
-        hdc = user32.GetDC(None)
-        hz = gdi32.GetDeviceCaps(hdc, 116)  # VREFRESH
-        user32.ReleaseDC(None, hdc)
-    except Exception:
-        hz = 60
-    return max(60, min(144, hz if hz and hz > 1 else 60))
-
-
-def precise_timers(on: bool) -> None:
-    """Ask Windows for 1 ms timer resolution so frames are evenly spaced."""
-    try:
-        winmm = ctypes.WinDLL("winmm")
-        (winmm.timeBeginPeriod if on else winmm.timeEndPeriod)(1)
-    except Exception:
-        pass
-
-
-def work_area_at_cursor() -> tuple[int, int, int, int]:
-    """Work area (screen minus taskbar) of the monitor under the mouse."""
-    pt = wintypes.POINT()
-    user32.GetCursorPos(ctypes.byref(pt))
-    info = MONITORINFO()
-    info.cbSize = ctypes.sizeof(MONITORINFO)
-    monitor = user32.MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST)
-    if monitor and user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-        r = info.rcWork
-        return r.left, r.top, r.right, r.bottom
-    return 0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+# Platform helpers used here and by app.py.
+enable_dpi_awareness = system.enable_dpi_awareness
+refresh_rate = system.refresh_rate
+precise_timers = system.precise_timers
+load_font = system.load_font
 
 
 # ---------------------------------------------------------------- look
@@ -118,19 +46,6 @@ SS = 3        # supersampling factor
 BARS = 18
 ALPHA = 0.97  # window opacity
 
-FONT_DIR = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-
-
-def load_font(px: float, bold: bool = False) -> ImageFont.FreeTypeFont:
-    names = ["seguisb.ttf", "segoeuib.ttf"] if bold else ["segoeui.ttf"]
-    for name in names + ["arial.ttf"]:
-        try:
-            return ImageFont.truetype(str(FONT_DIR / name), max(8, round(px)))
-        except OSError:
-            continue
-    return ImageFont.load_default()
-
-
 def ease_out(t: float) -> float:
     t = max(0.0, min(1.0, t))
     return 1 - (1 - t) ** 3
@@ -139,10 +54,6 @@ def ease_out(t: float) -> float:
 def ease_in(t: float) -> float:
     t = max(0.0, min(1.0, t))
     return t * t * t
-
-
-def pretty_hotkey(hotkey: str) -> str:
-    return "+".join(p.capitalize() if len(p) > 1 else p.upper() for p in hotkey.split("+"))
 
 
 class Frame:
@@ -182,10 +93,15 @@ class Frame:
     def text(self, x, y, text, font, fill, anchor="lm"):
         self._texts.append(((x, y), text, font, fill, anchor))
 
-    def image(self) -> Image.Image:
+    def image(self, rgba: bool = False) -> Image.Image:
+        """The finished frame. With `rgba` the background is see-through (macOS);
+        otherwise it is the key colour that Windows makes transparent."""
         small = self.big.reduce(SS)
-        out = Image.new("RGB", (self.w, self.h), COL["key"])
-        out.paste(small, (0, 0), small)
+        if rgba:
+            out = small
+        else:
+            out = Image.new("RGB", (self.w, self.h), COL["key"])
+            out.paste(small, (0, 0), small)
         d = ImageDraw.Draw(out)
         for xy, text, font, fill, anchor in self._texts:
             d.text(xy, text, font=font, fill=fill, anchor=anchor)
@@ -202,13 +118,8 @@ class Overlay:
         self.preview_seconds = float(preview_seconds or 4)
         self.s = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
-        root.withdraw()
-        root.overrideredirect(True)
-        root.configure(bg=_hex(COL["key"]))
-        root.attributes("-topmost", True)
-        root.attributes("-transparentcolor", _hex(COL["key"]))
-        root.attributes("-alpha", 0.0)
-        self.canvas = tk.Canvas(root, bg=_hex(COL["key"]), highlightthickness=0, bd=0)
+        self.window = system.OverlayWindow(root, _hex(COL["key"]))
+        self.canvas = tk.Canvas(root, bg=self.window.background(_hex(COL["key"])), highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self._img_item = self.canvas.create_image(0, 0, anchor="nw")
         self._photo = None
@@ -220,16 +131,7 @@ class Overlay:
         self.f_timer = load_font(S(12), bold=True)
         self.f_big = load_font(S(15.5), bold=True)
 
-        root.geometry("10x10+-3000+-3000")
-        root.update_idletasks()
-        self.hwnd = user32.GetParent(root.winfo_id())
-        style = user32.GetWindowLongW(self.hwnd, GWL_EXSTYLE)
-        style = (style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) & ~WS_EX_APPWINDOW
-        user32.SetWindowLongW(self.hwnd, GWL_EXSTYLE, style)
-        root.deiconify()
-        root.update()
-        user32.ShowWindow(self.hwnd, SW_HIDE)
-        root.attributes("-alpha", ALPHA)
+        self.window.realize(ALPHA)
         self._alpha = ALPHA
         self._placed = (0, 0, 0, 0)
 
@@ -264,9 +166,8 @@ class Overlay:
         COL.clear()
         COL.update(theme.OVERLAY[theme.resolve(mode)])
         key = _hex(COL["key"])
-        self.root.configure(bg=key)
-        self.root.attributes("-transparentcolor", key)
-        self.canvas.config(bg=key)
+        self.window.set_key(key)
+        self.canvas.config(bg=self.window.background(key))
         self._dirty = True
 
     # ------------------------------------------------------------ helpers
@@ -296,23 +197,21 @@ class Overlay:
 
     def _place(self, w: int, h: int, x: int | None = None, y: int | None = None) -> None:
         if x is None or y is None:
-            left, top, right, bottom = work_area_at_cursor()
+            left, top, right, bottom = system.work_area_at_cursor(self.root)
             x = left + (right - left - w) // 2
             y = bottom - h - int(self.S(40))
-        if (x, y, w, h) == self._placed and user32.IsWindowVisible(self.hwnd):
+        if (x, y, w, h) == self._placed and self.window.is_visible():
             return  # nothing changed; moving a window every frame makes it flicker
         self._placed = (x, y, w, h)
         self.canvas.config(width=w, height=h)
-        self.root.geometry(f"{w}x{h}+{x}+{y}")
-        user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
-        user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
+        self.window.place(x, y, w, h)
 
     def _render(self, scale: float = 1.0) -> Image.Image:
         w, h = self._size
         frame = Frame(w, h)
         self._regions = []
         self._draw(frame, time.monotonic() - self._t0)
-        img = frame.image()
+        img = frame.image(rgba=self.window.rgba)
         if scale != 1.0:
             img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
         if self._photo is not None and (self._photo.width(), self._photo.height()) == img.size:
@@ -429,7 +328,7 @@ class Overlay:
     def show_preview(self, text: str, pasted: bool = False) -> None:
         S = self.S
         lines = self._wrap(text, self.f_main, S(470), 2)
-        title, sub = ("Pasted", "Also on your clipboard") if pasted else ("Copied", "Ctrl+V to paste")
+        title, sub = ("Pasted", "Also on your clipboard") if pasted else ("Copied", f"{PASTE_KEYS} to paste")
         title_w = self.f_bold.getlength(title) + S(8) + self.f_main.getlength(sub)
         content_w = max([title_w] + [self.f_main.getlength(line) for line in lines])
         w = max(S(300), min(S(590), content_w + S(110)))
@@ -498,7 +397,8 @@ class Overlay:
 
     def show_startup(self, hotkey: str) -> None:
         """Short animation when Floice starts: a card in the middle of the screen that then
-        shrinks and flies to the tray, so you know Floice is running and where to find it."""
+        shrinks and flies to the tray (menu bar on a Mac), so you know Floice is running and
+        where to find it."""
         S = self.S
         self._data = {"hotkey": pretty_hotkey(hotkey)}
         sub = f"Press {self._data['hotkey']} to dictate"
@@ -512,7 +412,7 @@ class Overlay:
         self._hover = None
         self._t0 = time.monotonic()
         self._hide_after = 0.0
-        left, top, right, bottom = work_area_at_cursor()
+        left, top, right, bottom = system.work_area_at_cursor(self.root)
         self._data["area"] = (left, top, right, bottom)
         self._set_alpha(0.0)
         self._step_startup()
@@ -542,7 +442,10 @@ class Overlay:
             cx, cy = cx0, cy0
         elif t < fade_in + hold + fly:
             p = ease_in((t - fade_in - hold) / fly)
-            tx, ty = right - self.S(70), bottom - self.S(12)  # towards the tray, near the clock
+            if system.TRAY_CORNER == "top":  # towards the menu bar icon
+                tx, ty = right - self.S(70), top + self.S(12)
+            else:  # towards the tray, near the clock
+                tx, ty = right - self.S(70), bottom - self.S(12)
             cx, cy = cx0 + (tx - cx0) * p, cy0 + (ty - cy0) * p
             scale = 1.0 - 0.82 * p
             alpha = ALPHA * (1.0 - p * 0.9)
@@ -559,7 +462,7 @@ class Overlay:
         self._hide_after = 0.0
         self._animated = False
         self.mode = None
-        user32.ShowWindow(self.hwnd, SW_HIDE)
+        self.window.hide()
 
     # ------------------------------------------------------------ animation
 
