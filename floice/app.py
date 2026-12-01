@@ -22,7 +22,7 @@ import pyperclip
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
 from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, pretty_hotkey, system
-from .recorder import Recorder, RecorderError, Recording
+from .recorder import Recorder, RecorderError, Recording, default_mic_name, short_mic_name
 from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
 
@@ -97,7 +97,7 @@ class ConsoleUI:
         sys.stdout.write("\r" + text.ljust(70) + "\n")
         sys.stdout.flush()
 
-    def show_listening(self) -> None:
+    def show_listening(self, mic: str = "") -> None:
         self._line("Listening... (press the hotkey again to stop)")
 
     def update_listening(self, elapsed: float, level: float) -> None:
@@ -155,6 +155,7 @@ class Controller:
             max_pause_seconds=float(cfg.get("max_pause_seconds") or 0.6),
         )
         self._transcriber: Transcriber | None = None
+        self._last_mic = ""
         self._job = 0
         self.last_audio: Recording | None = None   # kept for retry after an error
         self.previous_clipboard: str | None = None  # for undo
@@ -262,7 +263,13 @@ class Controller:
             remember_target()  # before our pill appears
         except Exception:
             log.debug("Could not remember the paste target", exc_info=True)
-        self.ui.show_listening()
+        mic = short_mic_name(getattr(self.recorder, "device_name", ""))
+        if mic and self._last_mic and mic != self._last_mic:
+            log.info("Microphone changed to %s", mic)
+        self._last_mic = mic
+        self.ui.show_listening(mic)
+        if self.tray is not None:
+            self.tray.set_mic(mic)
 
     def cancel(self) -> None:
         if self.state == RECORDING:
@@ -911,7 +918,9 @@ def main() -> None:
 
         root.after(1500, wait_for_permission)
     else:
-        overlay.show_startup(cfg["hotkey"])
+        start_mic = short_mic_name(cfg.get("input_device") or default_mic_name())
+        overlay.show_startup(cfg["hotkey"], start_mic)
+        tray.set_mic(start_mic)
         if runtime.hotkey is None:
             runtime.open_settings()
     if cfg.get("check_updates", True):

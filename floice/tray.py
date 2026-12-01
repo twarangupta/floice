@@ -47,6 +47,7 @@ class Tray:
         self.controller = controller
         self.hotkey = hotkey
         self._update: tuple[str, object] | None = None  # (version, show callback)
+        self._mic = ""
         self._icons = {False: make_icon(IDLE_COLOR), True: make_icon(RECORDING_COLOR)}
         self.icon = pystray.Icon("Floice", self._icons[False], f"Floice ({hotkey})", self._menu(),
                                 **system.tray_options())
@@ -100,7 +101,7 @@ class Tray:
         self.hotkey = hotkey
         try:
             self.icon.menu = self._menu()
-            self.icon.title = f"Floice ({hotkey})"
+            self.icon.title = self._title()
             self.icon.update_menu()
         except Exception:
             log.debug("Tray hotkey update failed", exc_info=True)
@@ -111,11 +112,22 @@ class Tray:
         except Exception:
             log.debug("Tray menu update failed", exc_info=True)
 
+    def _title(self, recording: bool = False) -> str:
+        mic = f" · Mic: {self._mic}" if self._mic else ""
+        return (f"Floice: listening ({self.hotkey} to stop)" if recording else f"Floice ({self.hotkey})") + mic
+
+    def set_mic(self, mic: str) -> None:
+        """Show the microphone in use when you hover over the icon."""
+        self._mic = mic
+        try:
+            self.icon.title = self._title()
+        except Exception:
+            log.debug("Tray title update failed", exc_info=True)
+
     def set_recording(self, recording: bool) -> None:
         try:
             self.icon.icon = self._icons[recording]
-            self.icon.title = f"Floice: listening ({self.hotkey} to stop)" if recording \
-                else f"Floice ({self.hotkey})"
+            self.icon.title = self._title(recording)
         except Exception:
             log.debug("Tray icon update failed", exc_info=True)
 

@@ -114,6 +114,59 @@ def resolve_device(name: str | None) -> int | None:
     return None
 
 
+def input_names() -> list[str]:
+    """Microphone names from the same audio system as the default mic (one entry per mic)."""
+    try:
+        default_api = sd.query_devices(kind="input")["hostapi"]
+        names: list[str] = []
+        for d in sd.query_devices():
+            if d["max_input_channels"] > 0 and d["hostapi"] == default_api and d["name"] not in names:
+                names.append(d["name"])
+        return names
+    except Exception:
+        return []
+
+
+def short_mic_name(name: str, limit: int = 28) -> str:
+    """'Headset (realme Buds T310)' -> 'realme Buds T310'."""
+    name = (name or "").strip()
+    if "(" in name and name.endswith(")"):
+        inner = name[name.index("(") + 1:-1].strip()
+        if inner:
+            name = inner
+    return name if len(name) <= limit else name[:limit - 1] + "…"
+
+
+class MicChooser:
+    """Automatic microphone: a mic connected while Floice runs (headphones, earbuds,
+    a USB mic) is used right away; when it is gone, the system default is used again.
+    A mic picked by hand in Settings always wins."""
+
+    def __init__(self):
+        self._known: set[str] = set(input_names())  # mics present when Floice started
+        self._arrived: list[str] = []               # mics connected later, newest last
+
+    def choose(self, setting: str | None) -> str | None:
+        """The mic name to open: the user's choice, the newest connected mic, or None
+        for the system default."""
+        if setting:
+            return setting
+        present = input_names()
+        for name in present:
+            if name not in self._known and name not in self._arrived:
+                self._arrived.append(name)
+                log.info("New microphone connected: %s", name)
+        self._arrived = [n for n in self._arrived if n in present]
+        return self._arrived[-1] if self._arrived else None
+
+
+def default_mic_name() -> str:
+    try:
+        return sd.query_devices(kind="input")["name"]
+    except Exception:
+        return ""
+
+
 class Recorder:
     def __init__(self, voice_threshold: int = 300, device=None,
                  trim_silence: bool = True, max_pause_seconds: float = 0.6):
@@ -121,6 +174,7 @@ class Recorder:
         self.trim_silence = trim_silence
         self.max_pause_seconds = max_pause_seconds
         self.device = device if device not in ("", None) else None
+        self.chooser = MicChooser()
         self._stream: sd.InputStream | None = None
         self._lock = threading.Lock()
         self._chunks: list[np.ndarray] = []
@@ -159,7 +213,7 @@ class Recorder:
         self.level = 0.0
         self.heard_voice = False
         refresh_devices()
-        device = resolve_device(self.device)
+        device = resolve_device(self.chooser.choose(self.device))
         try:
             try:
                 stream = self._open(device)

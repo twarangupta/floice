@@ -282,11 +282,13 @@ class Overlay:
 
     # ------------------------------------------------------------ states (UI interface)
 
-    def show_listening(self) -> None:
+    def show_listening(self, mic: str = "") -> None:
         S = self.S
         self._level = self._level_target = 0.0
         self._elapsed = 0.0
-        self._start("listening", S(210), S(42), self._draw_listening, animated=True)
+        self._data = {"mic": mic}
+        extra = self.f_small.getlength(mic) + S(14) if mic else 0
+        self._start("listening", S(210) + extra, S(42), self._draw_listening, animated=True)
 
     def _draw_listening(self, f: Frame, t: float) -> None:
         S = self.S
@@ -310,6 +312,9 @@ class Overlay:
             x += step
         secs = int(self._elapsed)
         f.text(S(146), cy, f"{secs // 60}:{secs % 60:02d}", self.f_timer, COL["muted"])
+        mic = self._data.get("mic") if isinstance(self._data, dict) else ""
+        if mic:
+            f.text(S(180), cy, mic, self.f_small, COL["muted"])
         self._close(f, f.w - S(20), cy, self.on_cancel, "cancel")
 
     def update_listening(self, elapsed: float, level: float) -> None:
@@ -404,13 +409,15 @@ class Overlay:
             self._regions.append((S(40), y - S(11), S(52) + lw, y + S(11), self.on_retry, "retry"))
         self._close(f, f.w - S(22), by, self.hide, "dismiss")
 
-    def show_startup(self, hotkey: str) -> None:
+    def show_startup(self, hotkey: str, mic: str = "") -> None:
         """Short animation when Floice starts: a card in the middle of the screen that then
         shrinks and flies to the tray (menu bar on a Mac), so you know Floice is running and
         where to find it."""
         S = self.S
         self._data = {"hotkey": pretty_hotkey(hotkey)}
         sub = f"Press {self._data['hotkey']} to dictate"
+        if mic:
+            sub += f"  ·  Mic: {mic}"
         w = S(92) + max(self.f_big.getlength("Floice is running"), self.f_main.getlength(sub)) + S(28)
         self._data["sub"] = sub
         self.mode = "startup"
