@@ -68,6 +68,13 @@ Right-click the mic icon (click it on a Mac) and choose Settings. On a Mac you c
 A few extra options, like word replacements, are in config.json (Settings, Account, Open config file). Restart Floice after editing it by hand.
 
 
+## Updates
+
+When a new version is out, Floice tells you when it starts and offers "Update now". One click downloads it, installs it and opens Floice again. Your key, settings and history are kept. You can also check from the mic icon menu, "Check for updates".
+
+On a Mac, macOS may ask you to allow Accessibility again after an update, because Floice is not signed with a paid Apple account. Floice opens the right settings page and starts the shortcut by itself once it is on.
+
+
 ## Privacy
 
 Your recording is sent to Groq to be turned into text, and nowhere else. Audio is never saved to disk. Your key, settings and history stay on your computer, in `%APPDATA%\Floice` on Windows and `~/Library/Application Support/Floice` on a Mac. The key is stored in plain text there, so do not share that folder.
@@ -76,7 +83,8 @@ Your recording is sent to Groq to be turned into text, and nowhere else. Audio i
 ## Troubleshooting
 
 - "Hotkey is already used by another app": pick another shortcut in Settings (the Claude desktop app uses Ctrl+Alt+Space, for example).
-- "No speech detected": check the microphone in Settings, Speech, or speak a little closer to it.
+- "No speech detected": check which microphone the recording pill shows. Pick another one in Settings, Speech, or set it to Automatic.
+- Wrong microphone after connecting earbuds: set Microphone to Automatic in Settings, Speech. A mic picked by hand always wins.
 - "Could not open the microphone": Windows Settings, Privacy and security, Microphone, allow desktop apps.
 - "Groq rate limit reached": the free plan allows about 20 dictations a minute. Wait a moment.
 - Text not pasted in some app: apps running as administrator ignore pasted keys. Press Ctrl+V yourself.
