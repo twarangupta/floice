@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please never paste your Groq API key (it starts with gsk_).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, and what went wrong?
+      placeholder: I held Ctrl+Alt+D in Notepad, spoke, let go, and nothing was pasted.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Floice version
+      description: Shown on the Releases page you downloaded from, for example 0.1.1
+      placeholder: 0.1.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run Floice
+      options:
+        - Installer (FloiceSetup.exe)
+        - Portable exe
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 23H2
+  - type: input
+    id: app
+    attributes:
+      label: App you were typing in
+      placeholder: Chrome with ChatGPT, VS Code, Notepad
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Last lines of %APPDATA%\Floice\floice.log, if any. Check that no API key is in it.
+      render: text

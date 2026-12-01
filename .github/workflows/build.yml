@@ -1,0 +1,118 @@
+name: Build
+
+# Every push to main and every pull request: run the tests and build the installer
+# and the portable exe (downloadable from the run's "Artifacts").
+# When the version in floice/__init__.py is new (no tag for it yet), a push to main
+# also publishes a GitHub release with both files.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(python -c "import floice; print(floice.__version__)")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Version $VERSION"
+
+      - name: Build app (folder for the installer, single file for portable)
+        run: |
+          python tools/make_icon.py build/floice.ico
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk run.pyw
+          python -m PyInstaller --noconfirm --onefile --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk run.pyw
+
+      - name: Self-test the built app
+        shell: bash
+        run: |
+          ./dist/Floice/Floice.exe --selftest selftest.json &
+          for i in $(seq 1 60); do [ -f selftest.json ] && break; sleep 1; done
+          cat selftest.json
+          # The build machine has no microphone, so the audio check is skipped here.
+          python -c "import json,sys; r=json.load(open('selftest.json')); bad=[k for k,v in r.items() if k!='audio' and str(v).startswith('FAILED')]; print('failed:', bad); sys.exit(1 if bad else 0)"
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" installer\floice.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect files
+        shell: bash
+        run: |
+          V=${{ steps.version.outputs.version }}
+          mkdir -p out
+          cp "dist/FloiceSetup-$V.exe" out/
+          cp dist/Floice.exe "out/Floice-$V-portable.exe"
+          (cd out && sha256sum * | tee SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Floice-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: out/
+          retention-days: 30
+
+      - name: Publish release (new version on main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.version.outputs.version }}
+          {
+            echo "Download FloiceSetup-$V.exe (installer, recommended) or Floice-$V-portable.exe (no install)."
+            echo
+            echo "If Windows says \"Windows protected your PC\", click \"More info\", then \"Run anyway\"."
+            echo
+            echo "## Changes"
+            echo
+            PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            if [ -n "$PREV" ]; then git log --pretty="- %s" "$PREV..HEAD"; else git log --pretty="- %s" -20; fi
+            echo
+            echo "## Checksums (SHA-256)"
+            echo
+            sed 's/^/    /' out/SHA256SUMS.txt
+          } > notes.md
+          gh release create "v$V" "out/FloiceSetup-$V.exe" "out/Floice-$V-portable.exe" --title "Floice $V" --notes-file notes.md --target "$GITHUB_SHA" --latest

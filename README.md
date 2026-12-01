@@ -1,5 +1,7 @@
 # Floice
 
+[![Build](https://github.com/twarangupta/floice/actions/workflows/build.yml/badge.svg)](https://github.com/twarangupta/floice/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/twarangupta/floice)](https://github.com/twarangupta/floice/releases/latest)
+
 Voice typing for Windows. Hold Ctrl+Alt+D, speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
@@ -72,6 +74,11 @@ Needs Python 3.11 or newer.
     build_installer.bat  builds dist\FloiceSetup-<version>.exe (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
 
 Built with Python, tkinter, Pillow, pystray, sounddevice and the Groq API. The code is in the floice folder: app.py runs the show, hotkey.py, recorder.py and transcriber.py do the work, overlay.py and settings.py are the UI.
+
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Open an [issue](https://github.com/twarangupta/floice/issues) or read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. Tests run with `python -m pytest`, and every pull request is built automatically.
 
 
 ## License
