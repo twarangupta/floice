@@ -5,3 +5,7 @@ dist/
 __pycache__/
 *.pyc
 *.wav
+out/
+selftest.json
+notes.md
+.pytest_cache/
