@@ -341,10 +341,14 @@ class Controller:
             self.ui.show_preview(text)
 
     def _paste_worker(self, text: str) -> None:
-        from .paste import paste_now
+        from .paste import paste_now, press_enter
         ok = paste_now()
         if not ok:
             self.post("paste_failed", text)
+        elif self.cfg.get("auto_enter", False):
+            time.sleep(0.12)  # let the app take in the pasted text first
+            if press_enter():
+                log.info("Auto Enter pressed")
 
     def _on_failed(self, job: int, message: str) -> None:
         if job != self._job:

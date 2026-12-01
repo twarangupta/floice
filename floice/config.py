@@ -31,6 +31,9 @@ DEFAULTS: dict = {
     # Paste the text for you (presses Ctrl+V, or Cmd+V on a Mac, in the active window). The text is still
     # copied to the clipboard too. Turn off to only copy and paste yourself.
     "auto_paste": True,
+    # Press Enter after pasting, for example to send a chat message. Off by default.
+    # Only happens when the paste itself worked.
+    "auto_enter": False,
     # Look of Floice: "dark", "light" or "system" (match Windows or macOS).
     "theme": "dark",
     # Short beeps when recording starts and stops, and on errors.

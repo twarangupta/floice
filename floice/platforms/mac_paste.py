@@ -1,6 +1,7 @@
 """macOS auto paste: press Cmd+V in the active app with Quartz events.
 
-Needs the Accessibility permission. Never presses Return.
+Needs the Accessibility permission. Return is only pressed by press_enter(), which
+Floice calls when Auto Enter is on.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from .mac_hotkey import COMMAND, MOD_MASK
 log = logging.getLogger(__name__)
 
 KEY_V = 9  # virtual key code of V
+KEY_RETURN = 36
 
 # The app that was in front when recording started. If Floice's own windows take
 # the front while it listens, this app is brought back before pasting.
@@ -118,3 +120,20 @@ def paste_now(wait_for_release: float = 1.5) -> bool:
     app = _frontmost()
     log.info("Pasted into %s", app.localizedName() if app is not None else "unknown app")
     return True
+
+
+def press_enter() -> bool:
+    """Press Return in the active app (Auto Enter, after a successful paste)."""
+    if _foreground_is_ours():
+        return False
+    try:
+        import Quartz
+        source = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateHIDSystemState)
+        for down in (True, False):
+            event = Quartz.CGEventCreateKeyboardEvent(source, KEY_RETURN, down)
+            Quartz.CGEventSetFlags(event, 0)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+        return True
+    except Exception:
+        log.warning("Could not press Return", exc_info=True)
+        return False

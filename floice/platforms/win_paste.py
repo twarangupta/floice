@@ -1,4 +1,6 @@
-"""Windows auto paste: press Ctrl+V in the active window with SendInput."""
+"""Windows auto paste: press Ctrl+V in the active window with SendInput.
+
+Enter is only pressed by press_enter(), which Floice calls when Auto Enter is on."""
 
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
-VK_CONTROL, VK_V = 0x11, 0x56
+VK_CONTROL, VK_V, VK_RETURN = 0x11, 0x56, 0x0D
 WATCHED_MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt, left and right Win
 
 ULONG_PTR = ctypes.c_size_t
@@ -70,7 +72,7 @@ def paste_now(wait_for_release: float = 1.5) -> bool:
     """Press Ctrl+V in the active window. Returns True if the keys were sent.
 
     Waits until Shift, Ctrl, Alt and Win are released first, otherwise the paste would
-    become something like Ctrl+Alt+V. Never presses Enter.
+    become something like Ctrl+Alt+V. Never presses Enter (see press_enter).
     """
     deadline = time.monotonic() + wait_for_release
     while _modifiers_down():
@@ -88,3 +90,11 @@ def paste_now(wait_for_release: float = 1.5) -> bool:
         log.warning("Auto-paste: SendInput sent %d of 4 keys (error %d)", sent, ctypes.get_last_error())
         return False
     return True
+
+
+def press_enter() -> bool:
+    """Press Enter in the active window (Auto Enter, after a successful paste)."""
+    if _foreground_is_ours():
+        return False
+    keys = (INPUT * 2)(_key(VK_RETURN, False), _key(VK_RETURN, True))
+    return user32.SendInput(2, keys, ctypes.sizeof(INPUT)) == 2

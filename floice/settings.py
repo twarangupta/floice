@@ -352,8 +352,11 @@ class SettingsWindow:
 
         self._group(page, "Behaviour")
         self.auto_paste = self._toggle(page, "Paste automatically",
-                                       f"Floice presses {PASTE_KEYS} for you, never Enter.",
+                                       f"Floice presses {PASTE_KEYS} for you.",
                                        self.cfg.get("auto_paste", True))
+        self.auto_enter = self._toggle(page, "Press Enter after pasting",
+                                       "Sends chat messages right away. Off means you check first.",
+                                       self.cfg.get("auto_enter", False))
         self.sounds = self._toggle(page, "Sounds", "A soft chime on start and stop.",
                                    self.cfg.get("sounds", True))
         self.autostart = self._toggle(page, STARTUP_LABEL, "Starts by itself when you log in.",
@@ -550,6 +553,7 @@ class SettingsWindow:
         new["sounds"] = bool(self.sounds.get())
         new["theme"] = next(v for v, label in APPEARANCE if label == self.appearance.get())
         new["auto_paste"] = bool(self.auto_paste.get())
+        new["auto_enter"] = bool(self.auto_enter.get()) and new["auto_paste"]
         try:
             new["preview_seconds"] = int(self.preview.get().split()[0])
         except (ValueError, IndexError):
