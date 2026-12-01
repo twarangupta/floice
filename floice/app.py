@@ -117,6 +117,8 @@ class Controller:
         self.recorder = Recorder(
             voice_threshold=int(cfg.get("voice_threshold") or 300),
             device=cfg.get("input_device"),
+            trim_silence=bool(cfg.get("trim_silence", True)),
+            max_pause_seconds=float(cfg.get("max_pause_seconds") or 0.6),
         )
         self._transcriber: Transcriber | None = None
         self._job = 0

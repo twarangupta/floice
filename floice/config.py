@@ -46,6 +46,13 @@ DEFAULTS: dict = {
         "post gres": "Postgres",
         "type script": "TypeScript",
     },
+    # Remove filler sounds like "um" and "uh" from the text.
+    "remove_fillers": True,
+    "filler_words": ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "hmm", "mm", "ah"],
+    # Cut silence at the start and end, and shorten long pauses before sending (faster upload,
+    # fewer made-up words in silent gaps). Pauses longer than max_pause_seconds are shortened.
+    "trim_silence": True,
+    "max_pause_seconds": 0.6,
     # Remove "stop listening" if you say it at the end.
     "strip_stop_phrase": True,
     # Microphone: null for the Windows default, or part of the device name, or its number.

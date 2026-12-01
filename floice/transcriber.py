@@ -65,10 +65,44 @@ def build_prompt(style: str, vocabulary: list[str], budget: int = PROMPT_TOKEN_B
 _STOP_PHRASE = re.compile(r"[\s,;:-]*\bstop\s+listening\b[\s,.;:!?-]*$", re.IGNORECASE)
 
 
-def postprocess(text: str, replacements: dict | None = None, strip_stop_phrase: bool = True) -> str:
+DEFAULT_FILLERS = ["um", "umm", "uh", "uhh", "uhm", "erm", "er", "hmm", "mm", "ah"]
+
+
+def remove_fillers(text: str, fillers: list[str] | None = None) -> str:
+    """Remove standalone filler sounds like "um" and "uh", and tidy the punctuation around them."""
+    words = sorted({f.strip() for f in (fillers or []) if f and f.strip()}, key=len, reverse=True)
+    if not words or not text:
+        return text
+    alt = "|".join(re.escape(w) for w in words)
+    # A filler with its commas and dots: "need, uh, Redis" -> "need Redis", "Umm... let" -> "let".
+    filler = re.compile(
+        rf"(?:,\s*)?(?<![\w'-])(?:{alt})(?![\w'-])(?:\s*(?:,|\.\.\.|…))?",
+        re.IGNORECASE,
+    )
+    sentences = []
+    carry_capital = False  # a dropped "Um." sentence passes its capital letter on
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        cleaned = filler.sub(" ", sentence)
+        cleaned = re.sub(r"\s+([,.!?;:])", r"\1", cleaned)    # "word ." -> "word."
+        cleaned = re.sub(r"^[\s,.;:!?]+", "", cleaned)        # leftovers at the start
+        cleaned = " ".join(cleaned.split())
+        if not re.search(r"\w", cleaned):
+            carry_capital = carry_capital or sentence[:1].isupper()
+            continue                                          # sentence was only fillers
+        if (sentence[:1].isupper() or carry_capital) and cleaned[0].islower():
+            cleaned = cleaned[0].upper() + cleaned[1:]
+        carry_capital = False
+        sentences.append(cleaned)
+    return " ".join(sentences)
+
+
+def postprocess(text: str, replacements: dict | None = None, strip_stop_phrase: bool = True,
+                fillers: list[str] | None = None) -> str:
     text = " ".join((text or "").split())
     if strip_stop_phrase:
         text = _STOP_PHRASE.sub("", text)
+    if fillers:
+        text = remove_fillers(text, fillers)
     for wrong, right in (replacements or {}).items():
         if not wrong or not isinstance(right, str):
             continue
@@ -166,7 +200,9 @@ class Transcriber:
         if text and self.cfg.get("romanize_devanagari", True) and DEVANAGARI.search(text):
             text = self.romanize(text)
             log.info("Romanized: %r", text)
-        return postprocess(text, self.cfg.get("replacements"), self.cfg.get("strip_stop_phrase", True))
+        fillers = self.cfg.get("filler_words") if self.cfg.get("remove_fillers", True) else None
+        return postprocess(text, self.cfg.get("replacements"),
+                           self.cfg.get("strip_stop_phrase", True), fillers)
 
 
 def validate_key(api_key: str, timeout: float = 15) -> tuple[bool, str]:
