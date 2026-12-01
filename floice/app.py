@@ -12,7 +12,9 @@ import logging
 import queue
 import sys
 import threading
+import re
 import time
+from collections import deque
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
@@ -21,11 +23,13 @@ import pyperclip
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
 from .recorder import Recorder, RecorderError, Recording
+from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
 
 log = logging.getLogger("floice")
 
 IDLE, RECORDING, TRANSCRIBING = "idle", "recording", "transcribing"
+RECENT_COUNT = 5
 
 
 # ---------------------------------------------------------------- clipboard and history
@@ -53,6 +57,22 @@ def clipboard_write(text: str) -> None:
         except pyperclip.PyperclipException:
             time.sleep(0.05 * (attempt + 1))
     raise ClipboardError("The clipboard is busy. Try again.")
+
+
+_HISTORY_LINE = re.compile(r"^\[[^\]]+\] (.+)$")
+
+
+def load_recent(count: int = RECENT_COUNT) -> list[str]:
+    """Last `count` transcripts from history.txt, newest first."""
+    try:
+        with open(config.HISTORY_PATH, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 64_000))
+            lines = f.read().decode("utf-8", errors="ignore").splitlines()
+    except OSError:
+        return []
+    texts = [m.group(1) for m in map(_HISTORY_LINE.match, lines) if m]
+    return texts[::-1][:count]
 
 
 def append_history(text: str) -> None:
@@ -125,6 +145,11 @@ class Controller:
         self.last_audio: Recording | None = None   # kept for retry after an error
         self.previous_clipboard: str | None = None  # for undo
         self.last_text: str | None = None
+        self.sounds = Sounds(bool(cfg.get("sounds", True)))
+        self.recent: deque[str] = deque(load_recent(), maxlen=RECENT_COUNT)
+        self.tray = None            # set by main() once the tray icon exists
+        self.quit_requested = False
+        self._press_started = False  # this hotkey press started the recording (hold-to-talk)
 
     # ---- called from other threads
     def post(self, *event) -> None:
@@ -134,7 +159,13 @@ class Controller:
     def handle(self, event: tuple) -> None:
         kind = event[0]
         if kind == "hotkey":
-            self.toggle()
+            self.on_press()
+        elif kind == "hotkey_release":
+            self.on_release(event[1])
+        elif kind == "copy_recent":
+            self.copy_recent(event[1])
+        elif kind == "quit":
+            self.quit_requested = True
         elif kind == "cancel":
             self.cancel()
         elif kind == "retry":
@@ -160,34 +191,58 @@ class Controller:
             log.info("Silence detected, stopping")
             self.stop_and_transcribe()
 
-    def toggle(self) -> None:
+    def on_press(self) -> None:
+        """Tap the hotkey to start, tap again to stop."""
+        self._press_started = False
         if self.state == IDLE:
             self.start_recording()
+            self._press_started = self.state == RECORDING
         elif self.state == RECORDING:
             self.stop_and_transcribe()
         else:
             log.info("Hotkey ignored while transcribing")
 
+    def on_release(self, held: float) -> None:
+        """Hold-to-talk: if the press that started recording was held down long enough,
+        letting go stops it. A quick tap keeps recording until the next press."""
+        started, self._press_started = self._press_started, False
+        if not self.cfg.get("hold_to_talk", True) or not started or self.state != RECORDING:
+            return
+        if held >= float(self.cfg.get("hold_threshold_seconds") or 0.5):
+            log.info("Hotkey released after %.1f s, stopping", held)
+            self.stop_and_transcribe()
+
+    def _set_tray_recording(self, recording: bool) -> None:
+        if self.tray is not None:
+            self.tray.set_recording(recording)
+
     def start_recording(self) -> None:
+        self.sounds.play("start")
         try:
-            self.recorder.start()
+            # Skip the first 0.2 s so the start beep is not in the recording.
+            self.recorder.start(skip_seconds=0.2 if self.sounds.enabled else 0.0)
         except RecorderError as exc:
+            self.sounds.play("error")
             self.ui.show_error(str(exc), can_retry=False)
             return
         self.state = RECORDING
+        self._set_tray_recording(True)
         self.ui.show_listening()
 
     def cancel(self) -> None:
         if self.state == RECORDING:
             self.recorder.abort()
             self.state = IDLE
+            self._set_tray_recording(False)
             self.ui.hide()
 
     def stop_and_transcribe(self) -> None:
         rec = self.recorder.stop()
         self.state = IDLE
+        self._set_tray_recording(False)
         if rec is None:
             return
+        self.sounds.play("stop")
         min_s = float(self.cfg.get("min_recording_seconds") or 0.4)
         if rec.duration < min_s or not rec.heard_voice:
             log.info("Skipped: %.2f s, voice=%s", rec.duration, rec.heard_voice)
@@ -241,13 +296,27 @@ class Controller:
         self.previous_clipboard = previous
         self.last_text = text
         self.last_audio = None
+        self.recent.appendleft(text)
+        if self.tray is not None:
+            self.tray.refresh()
         self.ui.show_preview(text)
 
     def _on_failed(self, job: int, message: str) -> None:
         if job != self._job:
             return
         self.state = IDLE
+        self.sounds.play("error")
         self.ui.show_error(message, can_retry=self.last_audio is not None)
+
+    def copy_recent(self, text: str) -> None:
+        previous = clipboard_read()
+        try:
+            clipboard_write(text)
+        except ClipboardError as exc:
+            self.ui.show_error(str(exc), can_retry=False)
+            return
+        self.previous_clipboard = previous
+        self.ui.show_notice("Copied from recent. Ctrl+V to paste.")
 
     def undo(self) -> None:
         """Put back what was on the clipboard before the last transcript."""
@@ -312,15 +381,26 @@ def main() -> None:
     ui = ConsoleUI()
     controller = Controller(cfg, api_key, ui)
     try:
-        hotkey = HotkeyListener(cfg["hotkey"], lambda: controller.post("hotkey"))
+        hotkey = HotkeyListener(
+            cfg["hotkey"],
+            lambda: controller.post("hotkey"),
+            on_release=lambda held: controller.post("hotkey_release", held),
+        )
         hotkey.start()
     except HotkeyError as exc:
         sys.exit(str(exc))
 
-    print(f"Floice is running. Press {cfg['hotkey']} to start and stop dictation. Ctrl+C to quit.")
+    from .tray import Tray
+    tray = Tray(controller, cfg["hotkey"])
+    tray.start()
+    controller.tray = tray
+
+    print(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
+    print("or hold it down while you speak and let go to stop.")
+    print("Quit with Ctrl+C here or from the tray icon.")
     print(f"Settings: {config.CONFIG_PATH}")
     try:
-        while True:
+        while not controller.quit_requested:
             try:
                 event = controller.events.get(timeout=0.05)
             except queue.Empty:
@@ -333,3 +413,4 @@ def main() -> None:
     finally:
         controller.recorder.abort()
         hotkey.stop()
+        tray.stop()

@@ -19,6 +19,12 @@ LOG_PATH = APP_DIR / "floice.log"
 DEFAULTS: dict = {
     # Global shortcut. Modifiers: ctrl, alt, shift, win. Key: a-z, 0-9, f1-f24, space, etc.
     "hotkey": "ctrl+alt+space",
+    # Tap the hotkey to start and again to stop. With hold_to_talk on, you can also hold it
+    # down while speaking and let go to stop (a hold counts after hold_threshold_seconds).
+    "hold_to_talk": True,
+    "hold_threshold_seconds": 0.5,
+    # Short beeps when recording starts and stops, and on errors.
+    "sounds": True,
     # Your Groq API key. The GROQ_API_KEY environment variable wins if it is set.
     "api_key": "",
     # whisper-large-v3-turbo (fast, default) or whisper-large-v3 (slower, sometimes more accurate).

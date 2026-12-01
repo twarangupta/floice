@@ -90,6 +90,7 @@ class Recorder:
         self._chunks: list[np.ndarray] = []
         self._rms: list[float] = []
         self._frames = 0
+        self._skip_frames = 0
         self._last_voice_frame = 0
         self.level = 0.0          # 0..1 for the level bar
         self.heard_voice = False
@@ -108,9 +109,12 @@ class Recorder:
         """Seconds since the last block that sounded like speech."""
         return (self._frames - self._last_voice_frame) / SAMPLE_RATE
 
-    def start(self) -> None:
+    def start(self, skip_seconds: float = 0.0) -> None:
+        """Start recording. `skip_seconds` of audio at the start are thrown away
+        (used so the start beep is not recorded)."""
         if self._stream is not None:
             return
+        self._skip_frames = int(skip_seconds * SAMPLE_RATE)
         self._chunks = []
         self._rms = []
         self._frames = 0
@@ -135,6 +139,9 @@ class Recorder:
     def _callback(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
         if status:
             log.debug("Audio status: %s", status)
+        if self._skip_frames > 0:
+            self._skip_frames -= frames
+            return
         block = indata[:, 0].copy()
         rms = float(np.sqrt(np.mean(block.astype(np.float32) ** 2))) if frames else 0.0
         with self._lock:

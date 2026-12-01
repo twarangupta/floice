@@ -1,0 +1,101 @@
+"""System tray icon. Runs in its own thread; menu clicks only post events to the controller."""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+from pathlib import Path
+
+import pystray
+from PIL import Image, ImageDraw
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+IDLE_COLOR = (45, 45, 48, 255)
+RECORDING_COLOR = (220, 53, 69, 255)
+
+
+def make_icon(background=IDLE_COLOR, size: int = 64) -> Image.Image:
+    """A white microphone on a round background, drawn at 4x and scaled down for smooth edges."""
+    s = size * 4
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((0, 0, s - 1, s - 1), fill=background)
+    white = (255, 255, 255, 255)
+    u = s / 64  # one unit on a 64 px grid
+    d.rounded_rectangle((24 * u, 12 * u, 40 * u, 38 * u), radius=8 * u, fill=white)   # capsule
+    d.arc((17 * u, 22 * u, 47 * u, 46 * u), start=0, end=180, fill=white, width=int(3 * u))  # holder
+    d.line((32 * u, 46 * u, 32 * u, 52 * u), fill=white, width=int(3 * u))           # stand
+    d.line((25 * u, 52 * u, 39 * u, 52 * u), fill=white, width=int(3 * u))           # base
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def short_label(text: str, limit: int = 48) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
+def open_in_notepad(path: Path) -> None:
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        subprocess.Popen(["notepad.exe", str(path)])
+    except OSError:
+        log.exception("Could not open %s", path)
+
+
+class Tray:
+    def __init__(self, controller, hotkey: str):
+        self.controller = controller
+        self.hotkey = hotkey
+        self._icons = {False: make_icon(IDLE_COLOR), True: make_icon(RECORDING_COLOR)}
+        self.icon = pystray.Icon("Floice", self._icons[False], f"Floice ({hotkey})", self._menu())
+
+    def _menu(self) -> pystray.Menu:
+        return pystray.Menu(
+            pystray.MenuItem(f"Floice ({self.hotkey})", None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Recent", pystray.Menu(self._recent_items)),
+            pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
+            pystray.MenuItem("Open settings", lambda icon, item: open_in_notepad(config.CONFIG_PATH)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Quit", lambda icon, item: self.controller.post("quit")),
+        )
+
+    def _recent_items(self):
+        recent = list(self.controller.recent)
+        if not recent:
+            yield pystray.MenuItem("Nothing yet", None, enabled=False)
+            return
+        for text in recent:
+            yield pystray.MenuItem(short_label(text), self._copy_action(text))
+
+    def _copy_action(self, text: str):
+        return lambda icon, item: self.controller.post("copy_recent", text)
+
+    # ---- called from the main thread
+    def start(self) -> None:
+        self.icon.run_detached()
+
+    def refresh(self) -> None:
+        try:
+            self.icon.update_menu()
+        except Exception:
+            log.debug("Tray menu update failed", exc_info=True)
+
+    def set_recording(self, recording: bool) -> None:
+        try:
+            self.icon.icon = self._icons[recording]
+            self.icon.title = f"Floice: listening ({self.hotkey} to stop)" if recording \
+                else f"Floice ({self.hotkey})"
+        except Exception:
+            log.debug("Tray icon update failed", exc_info=True)
+
+    def stop(self) -> None:
+        try:
+            self.icon.stop()
+        except Exception:
+            log.debug("Tray stop failed", exc_info=True)
