@@ -194,6 +194,8 @@ class SettingsWindow:
             ttk.Radiobutton(tab, text=label, value=value, variable=self.mode).pack(anchor="w", pady=3)
 
         self._section(tab, "General")
+        self.auto_paste = self._switch(tab, "Paste automatically (Floice presses Ctrl+V for you)",
+                                       self.cfg.get("auto_paste", False))
         self.sounds = self._switch(tab, "Play sounds when recording starts and stops", self.cfg.get("sounds", True))
         self.autostart = self._switch(tab, "Start Floice when Windows starts", startup.is_enabled())
         row = ttk.Frame(tab)
@@ -349,6 +351,7 @@ class SettingsWindow:
         new["hotkey"] = self.hotkey
         new["trigger_mode"] = self.mode.get()
         new["sounds"] = bool(self.sounds.get())
+        new["auto_paste"] = bool(self.auto_paste.get())
         try:
             new["preview_seconds"] = max(2, min(15, int(float(self.preview.get()))))
         except ValueError:

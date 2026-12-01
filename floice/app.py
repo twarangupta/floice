@@ -111,8 +111,8 @@ class ConsoleUI:
     def show_transcribing(self) -> None:
         self._line("Transcribing...")
 
-    def show_preview(self, text: str) -> None:
-        self._line("Copied. Ctrl+V to paste:")
+    def show_preview(self, text: str, pasted: bool = False) -> None:
+        self._line("Pasted (also on the clipboard):" if pasted else "Copied. Ctrl+V to paste:")
         print("  " + text)
 
     def show_notice(self, text: str) -> None:
@@ -175,6 +175,9 @@ class Controller:
             self.on_press()
         elif kind == "hotkey_release":
             self.on_release(event[1])
+        elif kind == "paste_failed":
+            if self.last_text == event[1]:
+                self.ui.show_preview(event[1])  # fall back to "Copied. Ctrl+V to paste"
         elif kind == "copy_recent":
             self.copy_recent(event[1])
         elif kind == "quit":
@@ -318,7 +321,17 @@ class Controller:
         self.recent.appendleft(text)
         if self.tray is not None:
             self.tray.refresh()
-        self.ui.show_preview(text)
+        if self.cfg.get("auto_paste", False):
+            self.ui.show_preview(text, pasted=True)
+            threading.Thread(target=self._paste_worker, args=(text,), name="paste", daemon=True).start()
+        else:
+            self.ui.show_preview(text)
+
+    def _paste_worker(self, text: str) -> None:
+        from .paste import paste_now
+        ok = paste_now()
+        if not ok:
+            self.post("paste_failed", text)
 
     def _on_failed(self, job: int, message: str) -> None:
         if job != self._job:
