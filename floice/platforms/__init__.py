@@ -46,6 +46,30 @@ _MOD_LABELS = (
 )
 MODIFIER_ORDER = ("ctrl", "alt", "shift", "cmd") if IS_MAC else ("ctrl", "alt", "shift", "win")
 
+# One key on its own as the shortcut: one side of a modifier (hold Right Ctrl and talk),
+# or a key nobody types with (F-keys, Caps Lock).
+SIDE_KEYS = (("lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift", "lcmd", "rcmd") if IS_MAC
+             else ("lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift", "lwin", "rwin"))
+BARE_KEYS = frozenset({f"f{i}" for i in range(1, 21)} if IS_MAC
+                      else {f"f{i}" for i in range(1, 25)} | {"capslock", "scrolllock", "pause", "insert"})
+_SOLO_LABELS = (
+    {"lctrl": "Left Control", "rctrl": "Right Control", "lalt": "Left Option", "ralt": "Right Option",
+     "lshift": "Left Shift", "rshift": "Right Shift", "lcmd": "Left Command", "rcmd": "Right Command"}
+    if IS_MAC else
+    {"lctrl": "Left Ctrl", "rctrl": "Right Ctrl", "lalt": "Left Alt", "ralt": "Right Alt",
+     "lshift": "Left Shift", "rshift": "Right Shift", "lwin": "Left Win", "rwin": "Right Win",
+     "capslock": "Caps Lock", "scrolllock": "Scroll Lock"}
+)
+DEFAULT_HOTKEY = "ralt" if IS_MAC else "rctrl"
+
+
+def solo_key(hotkey: str) -> str | None:
+    """The key name if the shortcut is one key on its own ('rctrl', 'f8'), else None."""
+    t = (hotkey or "").strip().lower().replace(" ", "")
+    if t and "+" not in t and (t in SIDE_KEYS or t in BARE_KEYS):
+        return t
+    return None
+
 
 def pretty_hotkey(hotkey: str, sep: str = "+") -> str:
     """'ctrl+alt+d' -> 'Ctrl+Alt+D' (Windows) or 'Control+Option+D' (Mac)."""
@@ -54,7 +78,7 @@ def pretty_hotkey(hotkey: str, sep: str = "+") -> str:
         p = p.strip().lower()
         if not p:
             continue
-        parts.append(_MOD_LABELS.get(p) or (p.capitalize() if len(p) > 1 else p.upper()))
+        parts.append(_SOLO_LABELS.get(p) or _MOD_LABELS.get(p) or (p.capitalize() if len(p) > 1 else p.upper()))
     return sep.join(parts)
 
 

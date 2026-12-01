@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/twarangupta/floice/actions/workflows/build.yml/badge.svg)](https://github.com/twarangupta/floice/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/twarangupta/floice)](https://github.com/twarangupta/floice/releases/latest)
 
-Voice typing for Windows and Mac. Hold Ctrl+Alt+D (Control+Option+D on a Mac), speak, let go, and your words are pasted where your cursor is.
+Voice typing for Windows and Mac. Hold the Right Ctrl key (Right Option on a Mac), speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
 
@@ -21,7 +21,7 @@ Then follow the 3 or 4 steps for your computer below. It takes about two minutes
 
 1. Open the file you downloaded. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
 2. Floice asks for a Groq key. Get one free at https://console.groq.com/keys (sign in, click "Create API Key", copy it) and paste it in.
-3. Done. Click into any text box, hold Ctrl+Alt+D, speak, and let go.
+3. Done. Click into any text box, hold Right Ctrl, speak, and let go.
 
 If your browser warns that the file "isn't commonly downloaded", choose Keep (in Edge: Downloads, the ... next to the file, Keep, Show more, Keep anyway). Floice is new and not signed with a paid certificate, so these warnings are expected.
 
@@ -37,18 +37,18 @@ Needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 3. When asked, allow Accessibility: System Settings, Privacy & Security, Accessibility, turn on Floice. Then quit Floice from the mic icon in the menu bar and open it again.
 4. Floice asks for a Groq key. Get one free at https://console.groq.com/keys and paste it in. Allow the microphone the first time you speak.
 
-Done. Click into any text box, hold Control+Option+D, speak, and let go.
+Done. Click into any text box, hold Right Option, speak, and let go.
 
 
 ## Use
 
 1. Click into any text box.
-2. Hold down Ctrl+Alt+D (Control+Option+D on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen.
+2. Hold down Right Ctrl (Right Option on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen. It also shows which microphone is used.
 3. Let go. Your text is pasted into the text box, and also copied to the clipboard.
 
-Floice never presses Enter, so you can check the text before you send it.
+Floice does not press Enter, so you can check the text before you send it. If you want chat messages sent right away, turn on "Press Enter after pasting" in Settings.
 
-Ctrl+Alt+D is just the default. To use a different shortcut, open Settings, click Change next to the shortcut, and press the keys you want. If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
+Right Ctrl is just the default. Using it in a normal combination, like Right Ctrl+C, still works and does not start dictation. To use a different shortcut, open Settings, click Change next to the shortcut, and press one key (like F8) or a combination (like Ctrl+Alt+D). If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
 
 Floice removes "um" and "uh", shortens long pauses, and fixes common tech word mistakes (for example "clod" becomes Claude). Every transcript is saved to a history file.
 
@@ -59,9 +59,9 @@ The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, re
 
 Right-click the mic icon (click it on a Mac) and choose Settings. On a Mac you can also open Floice again from Applications while it runs. You can change:
 
-- the shortcut (default Ctrl+Alt+D, or Control+Option+D on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
-- auto paste, sounds, start at login, and the theme (dark, light or match the system)
-- microphone, language (English, or auto detect for Hinglish), and fast or most accurate model
+- the shortcut (default Right Ctrl, or Right Option on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
+- auto paste, pressing Enter after pasting (off by default), sounds, start at login, and the theme (dark, light or match the system)
+- microphone (Automatic switches to headphones or earbuds when you connect them), language (English, or auto detect for Hinglish), and fast or most accurate model
 - your own words that Floice should always spell correctly
 - your Groq API key
 

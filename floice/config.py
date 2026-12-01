@@ -8,7 +8,7 @@ import json
 import logging
 import os
 
-from .platforms import system
+from .platforms import DEFAULT_HOTKEY, system
 
 log = logging.getLogger(__name__)
 
@@ -19,8 +19,9 @@ HISTORY_PATH = APP_DIR / "history.txt"
 LOG_PATH = APP_DIR / "floice.log"
 
 DEFAULTS: dict = {
-    # Global shortcut. Modifiers: ctrl, alt (Option on a Mac), shift, win (cmd on a Mac). Key: a-z, 0-9, f1-f24, space, etc.
-    "hotkey": "ctrl+alt+d",
+    # Global shortcut. One key on its own: rctrl, ralt, rshift, lctrl... (Right Option is ralt on a Mac),
+    # f1-f24 or capslock. Or a combination: ctrl, alt (Option), shift, win (cmd) plus a key, like ctrl+alt+d.
+    "hotkey": DEFAULT_HOTKEY,
     # How the shortcut works:
     #   "toggle": press to start, press again to stop
     #   "hold":   hold it down while you talk, let go to stop

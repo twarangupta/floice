@@ -27,6 +27,15 @@ def press(keycode: int, flags: int, down: bool) -> None:
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 
 
+def press_modifier(keycode: int, flags: int) -> None:
+    """A modifier key on its own (Right Option) arrives as a "flags changed" event."""
+    import Quartz
+    event = Quartz.CGEventCreateKeyboardEvent(None, keycode, bool(flags))
+    Quartz.CGEventSetType(event, Quartz.kCGEventFlagsChanged)
+    Quartz.CGEventSetFlags(event, flags)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+
+
 def main() -> None:
     app, folder = Path(sys.argv[1]), Path(sys.argv[2])
     folder.mkdir(parents=True, exist_ok=True)
@@ -48,11 +57,11 @@ def main() -> None:
         subprocess.run(["open", "-a", "TextEdit"], check=False)  # something to type into
         time.sleep(2.0)
         shot(folder, "4-textedit")
-        control_option = 0x40000 | 0x80000
-        press(2, control_option, True)  # Control+Option+D down
+        right_option = 0x80000 | 0x40
+        press_modifier(61, right_option)  # Right Option down (the default shortcut)
         time.sleep(1.2)
         shot(folder, "5-holding-shortcut")
-        press(2, control_option, False)
+        press_modifier(61, 0)
         time.sleep(1.5)
         shot(folder, "6-after-release")
         subprocess.run(["open", str(app)], check=False)  # opening again shows Settings

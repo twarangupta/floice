@@ -35,7 +35,8 @@ def test_first_run_writes_all_defaults(appdata):
     cfg = config.load_config()
     saved = json.loads((appdata / "config.json").read_text(encoding="utf-8"))
     assert set(config.DEFAULTS) <= set(saved)
-    assert cfg["hotkey"] == "ctrl+alt+d"
+    from floice.platforms import DEFAULT_HOTKEY
+    assert cfg["hotkey"] == DEFAULT_HOTKEY
     assert cfg["trigger_mode"] == "hold"
     assert cfg["auto_paste"] is True
     assert cfg["theme"] == "dark"

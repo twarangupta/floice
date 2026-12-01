@@ -34,7 +34,11 @@ MOD_KEYS = {
     "Shift_L": "shift", "Shift_R": "shift", "Win_L": "win", "Win_R": "win",
     "Super_L": "win", "Super_R": "win",
 }
+# The same modifier keys, one side each, for a shortcut that is that key alone.
+SIDE_SYMS = {"Control_L": "lctrl", "Control_R": "rctrl", "Alt_L": "lalt", "Alt_R": "ralt",
+             "Shift_L": "lshift", "Shift_R": "rshift", "Win_L": "lwin", "Win_R": "rwin"}
 KEYSYM_NAMES = {
+    "Caps_Lock": "capslock", "Scroll_Lock": "scrolllock",
     "space": "space", "Return": "enter", "Tab": "tab", "BackSpace": "backspace",
     "Insert": "insert", "Delete": "delete", "Home": "home", "End": "end",
     "Prior": "pageup", "Next": "pagedown", "Up": "up", "Down": "down", "Left": "left", "Right": "right",
@@ -91,6 +95,7 @@ class SettingsWindow:
         self._recorder = None  # KeyRecorder while recording a new shortcut on a Mac
         self._checking_key = False  # True while the Groq key check runs
         self._held_mods: set[str] = set()
+        self._side: str | None = None  # one modifier pressed alone so far (Right Ctrl)
         self._themed: list[tuple[tk.Label, str]] = []
 
         self.look = theme.resolve(self.cfg.get("theme", "dark"))
@@ -455,10 +460,11 @@ class SettingsWindow:
                 self._recorder = None
                 self._end_capture(None, error)
                 return
-            self.hotkey_hint.config(text="Hold Control, Option, Shift or Command and press a key. Esc cancels.")
+            self.hotkey_hint.config(text="Press one key like Right Option or F8, or a combination. Esc cancels.")
             self.win.after(50, self._poll_recorder)
             return
-        self.hotkey_hint.config(text="Hold Ctrl, Alt, Shift or Win and press a key. Esc cancels.")
+        self._side = None
+        self.hotkey_hint.config(text="Press one key like Right Ctrl or F8, or a combination. Esc cancels.")
         self.win.focus_force()
 
     def _poll_recorder(self) -> None:
@@ -503,9 +509,11 @@ class SettingsWindow:
             return "break"  # the KeyRecorder handles keys on a Mac
         sym = event.keysym
         if sym in MOD_KEYS:
+            self._side = SIDE_SYMS.get(sym) if not self._held_mods else None
             self._held_mods.add(MOD_KEYS[sym])
             self.keycap.config(text=pretty("+".join(self._ordered(self._held_mods))) + " + ...")
             return "break"
+        self._side = None
         if sym == "Escape" and not self._held_mods:
             self._end_capture(None, "Kept your current shortcut.")
             return "break"
@@ -536,6 +544,9 @@ class SettingsWindow:
 
     def _on_key_release(self, event) -> None:
         if self._capturing and event.keysym in MOD_KEYS:
+            if self._side is not None and self._side == SIDE_SYMS.get(event.keysym):
+                self._end_capture(self._side, "New shortcut. Click Save to use it.")  # Right Ctrl alone
+                return
             self._held_mods.discard(MOD_KEYS[event.keysym])
 
     @staticmethod

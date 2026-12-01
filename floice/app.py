@@ -175,6 +175,12 @@ class Controller:
         kind = event[0]
         if kind == "hotkey":
             self.on_press()
+        elif kind == "hotkey_interrupt":
+            # A one-key shortcut was used together with another key (Right Ctrl+C):
+            # that was not meant as dictation, so drop it quietly.
+            if self.state == RECORDING:
+                log.info("Shortcut key used with another key, recording cancelled")
+                self.cancel()
         elif kind == "hotkey_release":
             self.on_release(event[1])
         elif kind == "paste_failed":
@@ -742,6 +748,7 @@ class Runtime:
             combo,
             lambda: self.controller.post("hotkey"),
             on_release=lambda held: self.controller.post("hotkey_release", held),
+            on_interrupt=lambda: self.controller.post("hotkey_interrupt"),
         )
 
     def start_hotkey(self, combo: str) -> None:
