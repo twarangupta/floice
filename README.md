@@ -234,7 +234,7 @@ Build the installer (also needs Inno Setup 6, free: winget install JRSoftware.In
 
     build_installer.bat
 
-The result is dist\FloiceSetup-<version>.exe. The installer script is installerloice.iss. To check that a build works, run it with a self-test that writes a report:
+The result is dist\FloiceSetup-<version>.exe. The installer script is installer\floice.iss. To check that a build works, run it with a self-test that writes a report:
 
     dist\Floice.exe --selftest selftest.json
 
