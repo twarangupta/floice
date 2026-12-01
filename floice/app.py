@@ -42,7 +42,8 @@ def clipboard_read() -> str | None:
     """Current clipboard text ('' if empty or not text), or None if it could not be read."""
     for attempt in range(5):
         try:
-            return pyperclip.paste()
+            text = pyperclip.paste()
+            return text if text is not None else ""  # macOS gives None when the clipboard is empty
         except pyperclip.PyperclipException:
             time.sleep(0.05 * (attempt + 1))
     log.warning("Could not read the clipboard")
@@ -516,6 +517,7 @@ def selftest(out_path: str) -> None:
     check("settings_theme", theme)
 
     def overlay():
+        import gc
         import tkinter as tk
         from .overlay import Overlay
         r = tk.Tk()
@@ -529,12 +531,56 @@ def selftest(out_path: str) -> None:
         o.hide()
         o.close()
         r.destroy()
-        return f"ok ({o.fps} fps, rgba={o.window.rgba})"
+        result = f"ok ({o.fps} fps, rgba={o.window.rgba})"
+        del o, r
+        gc.collect()  # free Tk objects here, not later on another thread
+        return result
 
     def hotkey_backend():
         from .hotkey import HotkeyListener, parse_hotkey
         parse_hotkey("ctrl+alt+d")
         return HotkeyListener.__module__
+
+    def tray():
+        from .tray import Tray
+
+        class Stub:
+            recent = ["Hello"]
+
+            def post(self, *event):
+                pass
+
+        t = Tray(Stub(), "ctrl+alt+d")
+        t.start()
+        t.set_recording(True)
+        t.set_recording(False)
+        t.refresh()
+        t.stop()
+
+    def hotkey_events():
+        """macOS: press Control+Option+F19 with synthetic key events and check that the
+        shortcut sees the press and the release (hold to talk)."""
+        import Quartz
+        from .hotkey import HotkeyListener
+        from .platforms.mac_hotkey import CONTROL, OPTION
+        got: list = []
+        listener = HotkeyListener("ctrl+alt+f19", lambda: got.append("press"),
+                                  on_release=lambda held: got.append("release"))
+        listener.start()
+        try:
+            source = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateHIDSystemState)
+            for down in (True, False):
+                event = Quartz.CGEventCreateKeyboardEvent(source, 80, down)  # F19
+                Quartz.CGEventSetFlags(event, CONTROL | OPTION)
+                Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+                time.sleep(0.3)
+            deadline = time.monotonic() + 3
+            while len(got) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+        finally:
+            listener.stop()
+        if got != ["press", "release"]:
+            return f"FAILED: saw {got}"
 
     check("overlay", overlay)
     check("hotkey_backend", hotkey_backend)
@@ -543,6 +589,8 @@ def selftest(out_path: str) -> None:
         check("quartz", lambda: __import__("Quartz").CGEventTapCreate and "ok")
         check("appkit", lambda: __import__("AppKit").NSWorkspace and "ok")
         check("accessibility_api", lambda: f"ok (trusted={system.is_trusted()})")
+        check("tray", tray)  # menu bar icon shown from the main thread
+        check("hotkey_events", hotkey_events)
     check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
     results["frozen"] = bool(getattr(sys, "frozen", False))
     with open(out_path, "w", encoding="utf-8") as f:
