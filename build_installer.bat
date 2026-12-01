@@ -18,7 +18,10 @@ if not defined ISCC (
     exit /b 1
 )
 
-for /f "delims=" %%V in ('".venv\Scripts\python.exe" -c "import floice; print(floice.__version__)"') do set "VERSION=%%V"
+set "VERSION="
+for /f "usebackq delims=" %%V in (`.venv\Scripts\python.exe -c "import floice; print(floice.__version__)"`) do set "VERSION=%%V"
+if not defined VERSION set "VERSION=0.1.0"
+echo Version %VERSION%
 
 ".venv\Scripts\python.exe" -m pip install --upgrade pyinstaller || (echo Could not install PyInstaller & pause & exit /b 1)
 ".venv\Scripts\python.exe" tools\make_icon.py build\floice.ico || (echo Could not create the icon & pause & exit /b 1)
