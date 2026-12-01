@@ -420,14 +420,15 @@ class Overlay:
         colour = tuple(int(a + (b - a) * shimmer) for a, b in zip(COL["muted"], COL["text"]))
         f.text(S(44), cy, "Transcribing", self.f_main, colour)
 
-    def show_preview(self, text: str) -> None:
+    def show_preview(self, text: str, pasted: bool = False) -> None:
         S = self.S
         lines = self._wrap(text, self.f_main, S(470), 2)
-        title_w = self.f_bold.getlength("Copied") + self.f_main.getlength("   Ctrl+V to paste")
+        title, sub = ("Pasted", "Also on your clipboard") if pasted else ("Copied", "Ctrl+V to paste")
+        title_w = self.f_bold.getlength(title) + S(8) + self.f_main.getlength(sub)
         content_w = max([title_w] + [self.f_main.getlength(line) for line in lines])
         w = max(S(300), min(S(590), content_w + S(110)))
         h = S(48) + S(20) * len(lines)
-        self._data = {"lines": lines}
+        self._data = {"lines": lines, "title": title, "sub": sub}
         self._start("preview", w, h, self._draw_preview, animated=False, hide_after=self.preview_seconds)
 
     def _draw_preview(self, f: Frame, t: float) -> None:
@@ -437,8 +438,9 @@ class Overlay:
         f.circle(bx, by, br, COL["green"])
         f.line([(bx - S(4.5), by + S(0.3)), (bx - S(1.3), by + S(3.5)), (bx + S(4.8), by - S(3.4))],
                COL["text"], S(2))
-        f.text(S(46), by, "Copied", self.f_bold, COL["text"])
-        f.text(S(46) + self.f_bold.getlength("Copied") + S(8), by, "Ctrl+V to paste", self.f_main, COL["muted"])
+        title = self._data["title"]
+        f.text(S(46), by, title, self.f_bold, COL["text"])
+        f.text(S(46) + self.f_bold.getlength(title) + S(8), by, self._data["sub"], self.f_main, COL["muted"])
         y = S(49)
         for line in self._data["lines"]:
             f.text(S(46), y, line, self.f_main, COL["soft"])

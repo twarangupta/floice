@@ -26,6 +26,9 @@ DEFAULTS: dict = {
     "trigger_mode": "both",
     # In "both" mode, a press longer than this counts as a hold.
     "hold_threshold_seconds": 0.5,
+    # Paste the text for you (presses Ctrl+V in the active window). The text is still
+    # copied to the clipboard too. Off by default: Floice normally only copies.
+    "auto_paste": False,
     # Short beeps when recording starts and stops, and on errors.
     "sounds": True,
     # Your Groq API key. The GROQ_API_KEY environment variable wins if it is set.
