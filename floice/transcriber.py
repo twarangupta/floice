@@ -96,6 +96,42 @@ def remove_fillers(text: str, fillers: list[str] | None = None) -> str:
     return " ".join(sentences)
 
 
+# Common ways Whisper mishears tech words. Only patterns that are not normal English
+# are listed, so real words (cloud, react, rest, state) are never changed.
+_SEP = r"[\s.-]*"
+BUILTIN_FIXES = [
+    (r"clod|claud|clawd", "Claude"),
+    (r"chat" + _SEP + r"g" + _SEP + r"p" + _SEP + r"t", "ChatGPT"),
+    (r"(?:git|get)" + _SEP + r"hub", "GitHub"),
+    (r"git" + _SEP + r"lab", "GitLab"),
+    (r"post" + _SEP + r"gres?" + _SEP + r"(?:s" + _SEP + r"q" + _SEP + r"l|sequel|equal)", "PostgreSQL"),
+    (r"post" + _SEP + r"gress?", "Postgres"),
+    (r"my" + _SEP + r"s" + _SEP + r"q" + _SEP + r"l", "MySQL"),
+    (r"super" + _SEP + r"bass?e?", "Supabase"),
+    (r"type" + _SEP + r"scripts?", "TypeScript"),
+    (r"java" + _SEP + r"scripts?", "JavaScript"),
+    (r"node" + _SEP + r"j" + _SEP + r"s", "Node.js"),
+    (r"next" + _SEP + r"j" + _SEP + r"s", "Next.js"),
+    (r"graph" + _SEP + r"q" + _SEP + r"l", "GraphQL"),
+    (r"v" + _SEP + r"s" + _SEP + r"code|vscode", "VS Code"),
+    (r"kuber?netes|cooper" + _SEP + r"net(?:t?ies|es)", "Kubernetes"),
+    (r"radis", "Redis"),
+    (r"mongo" + _SEP + r"d" + _SEP + r"b", "MongoDB"),
+    (r"fast" + _SEP + r"a" + _SEP + r"p" + _SEP + r"i", "FastAPI"),
+    (r"open" + _SEP + r"a" + _SEP + r"i", "OpenAI"),
+    (r"tail" + _SEP + r"wind", "Tailwind"),
+    (r"for\s?sale", None),  # placeholder removed below
+]
+_BUILTIN = [(re.compile(r"(?<![\w])(?:" + pattern + r")(?![\w])", re.IGNORECASE), word)
+            for pattern, word in BUILTIN_FIXES]
+
+
+def apply_builtin_fixes(text: str) -> str:
+    for pattern, word in _BUILTIN:
+        text = pattern.sub(lambda _m, w=word: w, text)
+    return text
+
+
 def _mixed_case(word: str) -> bool:
     """True for words like PostgreSQL, GitHub or useEffect (a capital after a lowercase letter).
     Plain English words such as "react" or "rest" are never touched."""
@@ -113,12 +149,15 @@ def fix_vocab_casing(text: str, vocabulary: list[str] | None) -> str:
 
 
 def postprocess(text: str, replacements: dict | None = None, strip_stop_phrase: bool = True,
-                fillers: list[str] | None = None, vocabulary: list[str] | None = None) -> str:
+                fillers: list[str] | None = None, vocabulary: list[str] | None = None,
+                builtin_fixes: bool = True) -> str:
     text = " ".join((text or "").split())
     if strip_stop_phrase:
         text = _STOP_PHRASE.sub("", text)
     if fillers:
         text = remove_fillers(text, fillers)
+    if builtin_fixes:
+        text = apply_builtin_fixes(text)
     text = fix_vocab_casing(text, vocabulary)
     for wrong, right in (replacements or {}).items():
         if not wrong or not isinstance(right, str):
@@ -219,7 +258,8 @@ class Transcriber:
             log.info("Romanized: %r", text)
         fillers = self.cfg.get("filler_words") if self.cfg.get("remove_fillers", True) else None
         return postprocess(text, self.cfg.get("replacements"),
-                           self.cfg.get("strip_stop_phrase", True), fillers, self.cfg.get("vocabulary"))
+                           self.cfg.get("strip_stop_phrase", True), fillers, self.cfg.get("vocabulary"),
+                           self.cfg.get("builtin_fixes", True))
 
 
 def validate_key(api_key: str, timeout: float = 15) -> tuple[bool, str]:

@@ -118,7 +118,8 @@ All options are listed in the file the first time Floice runs:
 | language | "en" for English. Empty means auto detect | en |
 | prompt_style | An example sentence showing the style of text you want | an English tech sentence |
 | vocabulary | Words you want spelled correctly, like product or library names | common tech terms |
-| replacements | Fix words that keep coming out wrong, for example "super base": "Supabase" | a few examples |
+| builtin_fixes | Fix common mishearings of tech words, like "clod" to Claude or "git hub" to GitHub | true |
+| replacements | Your own fixes for words that keep coming out wrong, for example "super base": "Supabase" | a few examples |
 | remove_fillers | Remove "um", "uh" and similar sounds | true |
 | filler_words | The list of filler sounds to remove | um, uh, hmm and more |
 | trim_silence | Cut silence at the start and end and shorten long pauses | true |
@@ -134,6 +135,8 @@ All options are listed in the file the first time Floice runs:
 | request_timeout | Seconds to wait for Groq | 30 |
 
 Tip: if a word keeps coming out wrong, add the correct spelling to vocabulary first. If that is not enough, add a replacement.
+
+Floice also fixes common mishearings of tech words on its own, for example "clod" to Claude, "git hub" to GitHub, "type script" to TypeScript, "post gres sequel" to PostgreSQL and "chat GPT" to ChatGPT. It only fixes words that are not normal English, so "cloud" stays "cloud". Mixed-case words from your vocabulary also get their exact spelling back, for example POSTgreSQL becomes PostgreSQL.
 
 
 ## Hinglish
