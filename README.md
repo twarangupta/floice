@@ -11,36 +11,33 @@ Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and ge
 
 | Your computer | Download |
 | --- | --- |
-| Windows 10 or 11 | [Download for Windows](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Setup.exe) (installer) |
-| Mac with an Apple chip (M1 or newer) | [Download for Mac](https://github.com/twarangupta/floice/releases/latest/download/Floice-Mac.dmg) (.dmg) |
+| Windows 10 or 11 | [Download for Windows](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Setup.exe) |
+| Mac with an Apple chip (M1 or newer) | [Download for Mac](https://github.com/twarangupta/floice/releases/latest/download/Floice-Mac.dmg) |
 
-No install on Windows? Get the [portable version](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Portable.exe). Older versions are on the [Releases page](https://github.com/twarangupta/floice/releases).
+Then follow the 3 or 4 steps for your computer below. It takes about two minutes.
 
 
-## Install
+## Install on Windows
 
-First get a free Groq API key at https://console.groq.com/keys (sign in, click "Create API Key", copy it).
+1. Open the file you downloaded. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
+2. Floice asks for a Groq key. Get one free at https://console.groq.com/keys (sign in, click "Create API Key", copy it) and paste it in.
+3. Done. Click into any text box, hold Ctrl+Alt+D, speak, and let go.
 
-### Windows
+If your browser warns that the file "isn't commonly downloaded", choose Keep (in Edge: Downloads, the ... next to the file, Keep, Show more, Keep anyway). Floice is new and not signed with a paid certificate, so these warnings are expected.
 
-1. Download Floice-Windows-Setup.exe (link above) and run it. No admin rights needed.
-2. Paste your key when Floice asks for it. Done.
+No install wanted? Use the [portable version](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Portable.exe) instead. Older versions are on the [Releases page](https://github.com/twarangupta/floice/releases).
 
-Floice is new and not signed with a paid certificate, so you may see two warnings. Both are safe to get past:
 
-- Your browser says the file "isn't commonly downloaded". In Edge, open Downloads, click the ... next to the file, then Keep, then Show more and Keep anyway. In Chrome, click Keep.
-- Windows says "Windows protected your PC". Click "More info", then "Run anyway".
+## Install on Mac
 
-Prefer no install? Download Floice-Windows-Portable.exe and run it from anywhere.
+Needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 
-### Mac
+1. Open the file you downloaded and drag Floice into Applications.
+2. Go to Applications, right-click Floice, choose Open, then Open again. You only do this the first time. If there is no Open button: System Settings, Privacy & Security, scroll down, "Open Anyway".
+3. When asked, allow Accessibility: System Settings, Privacy & Security, Accessibility, turn on Floice. Then quit Floice from the mic icon in the menu bar and open it again.
+4. Floice asks for a Groq key. Get one free at https://console.groq.com/keys and paste it in. Allow the microphone the first time you speak.
 
-The Mac version is new. It needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
-
-1. Download Floice-Mac.dmg (link above), open it and drag Floice into Applications.
-2. Open Floice from Applications. macOS blocks it the first time because it is not signed with a paid Apple account. Right-click Floice and choose Open, then Open again. If there is no Open button, go to System Settings, Privacy & Security, scroll down and click "Open Anyway" next to Floice.
-3. Allow Accessibility when macOS asks (System Settings, Privacy & Security, Accessibility, turn on Floice). Floice needs it to notice the shortcut and to paste. Then quit Floice from the mic icon in the menu bar and open it again.
-4. Paste your key when Floice asks for it. The first time you dictate, allow the microphone.
+Done. Click into any text box, hold Control+Option+D, speak, and let go.
 
 
 ## Use
