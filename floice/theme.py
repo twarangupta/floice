@@ -52,9 +52,11 @@ OVERLAY = {
 # Plain tk widgets in the settings window that the Sun Valley theme does not style.
 WINDOW = {
     "dark": {"bg": "#1c1c1c", "card": "#2b2b2b", "text": "#ffffff", "muted": "#a0a0a0",
-             "field_border": "#3a3a3a", "focus": "#57c8ff"},
+             "field_border": "#3a3a3a", "focus": "#57c8ff", "accent": "#57c8ff",
+             "nav_sel": "#2d2d2d", "nav_hover": "#262626"},
     "light": {"bg": "#fafafa", "card": "#ffffff", "text": "#1b1b1b", "muted": "#5f5f5f",
-              "field_border": "#d0d0d0", "focus": "#005fb8"},
+              "field_border": "#d0d0d0", "focus": "#005fb8", "accent": "#005fb8",
+              "nav_sel": "#ebebeb", "nav_hover": "#f2f2f2"},
 }
 
 
