@@ -170,12 +170,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ needs.build.outputs.version }}
-          (cd out && sha256sum * | tee SHA256SUMS.txt)
+          # Fixed names, so the README can link straight to the latest download.
+          mkdir rel
+          cp "out/FloiceSetup-$V.exe" rel/Floice-Windows-Setup.exe
+          cp "out/Floice-$V-portable.exe" rel/Floice-Windows-Portable.exe
+          cp "out/Floice-$V-mac.dmg" rel/Floice-Mac.dmg
+          (cd rel && sha256sum * | tee ../SHA256SUMS.txt)
           {
-            echo "Windows: download FloiceSetup-$V.exe (installer, recommended) or Floice-$V-portable.exe (no install)."
+            echo "Windows 10 or 11: download Floice-Windows-Setup.exe (installer, recommended) or Floice-Windows-Portable.exe (no install)."
             echo "If Windows says \"Windows protected your PC\", click \"More info\", then \"Run anyway\"."
             echo
-            echo "Mac (Apple chips, M1 or newer): download Floice-$V-mac.dmg, open it and drag Floice to Applications."
+            echo "Mac with an Apple chip (M1 or newer): download Floice-Mac.dmg, open it and drag Floice to Applications."
             echo "The first time, right-click Floice in Applications and choose Open. See the README for the permissions it needs."
             echo
             echo "## Changes"
@@ -185,7 +190,7 @@ jobs:
             echo
             echo "## Checksums (SHA-256)"
             echo
-            sed 's/^/    /' out/SHA256SUMS.txt
+            sed 's/^/    /' SHA256SUMS.txt
           } > notes.md
-          gh release create "v$V" "out/FloiceSetup-$V.exe" "out/Floice-$V-portable.exe" "out/Floice-$V-mac.dmg" \
+          gh release create "v$V" rel/Floice-Windows-Setup.exe rel/Floice-Windows-Portable.exe rel/Floice-Mac.dmg \
             --title "Floice $V" --notes-file notes.md --target "$GITHUB_SHA" --latest

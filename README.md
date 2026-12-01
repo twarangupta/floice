@@ -7,13 +7,23 @@ Voice typing for Windows and Mac. Hold Ctrl+Alt+D (Control+Option+D on a Mac), s
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
 
 
+## Download
+
+| Your computer | Download |
+| --- | --- |
+| Windows 10 or 11 | [Download for Windows](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Setup.exe) (installer) |
+| Mac with an Apple chip (M1 or newer) | [Download for Mac](https://github.com/twarangupta/floice/releases/latest/download/Floice-Mac.dmg) (.dmg) |
+
+No install on Windows? Get the [portable version](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Portable.exe). Older versions are on the [Releases page](https://github.com/twarangupta/floice/releases).
+
+
 ## Install
 
 First get a free Groq API key at https://console.groq.com/keys (sign in, click "Create API Key", copy it).
 
 ### Windows
 
-1. Download FloiceSetup.exe from the [Releases page](https://github.com/twarangupta/floice/releases) and run it. No admin rights needed.
+1. Download Floice-Windows-Setup.exe (link above) and run it. No admin rights needed.
 2. Paste your key when Floice asks for it. Done.
 
 Floice is new and not signed with a paid certificate, so you may see two warnings. Both are safe to get past:
@@ -21,13 +31,13 @@ Floice is new and not signed with a paid certificate, so you may see two warning
 - Your browser says the file "isn't commonly downloaded". In Edge, open Downloads, click the ... next to the file, then Keep, then Show more and Keep anyway. In Chrome, click Keep.
 - Windows says "Windows protected your PC". Click "More info", then "Run anyway".
 
-Prefer no install? Download the portable Floice.exe from the same page and run it from anywhere.
+Prefer no install? Download Floice-Windows-Portable.exe and run it from anywhere.
 
 ### Mac
 
 The Mac version is new. It needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 
-1. Download Floice-mac.dmg from the [Releases page](https://github.com/twarangupta/floice/releases), open it and drag Floice into Applications.
+1. Download Floice-Mac.dmg (link above), open it and drag Floice into Applications.
 2. Open Floice from Applications. macOS blocks it the first time because it is not signed with a paid Apple account. Right-click Floice and choose Open, then Open again. If there is no Open button, go to System Settings, Privacy & Security, scroll down and click "Open Anyway" next to Floice.
 3. Allow Accessibility when macOS asks (System Settings, Privacy & Security, Accessibility, turn on Floice). Floice needs it to notice the shortcut and to paste. Then quit Floice from the mic icon in the menu bar and open it again.
 4. Paste your key when Floice asks for it. The first time you dictate, allow the microphone.
