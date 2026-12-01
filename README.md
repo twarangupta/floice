@@ -1,5 +1,7 @@
 # Floice
 
+[![Build](https://github.com/twarangupta/floice/actions/workflows/build.yml/badge.svg)](https://github.com/twarangupta/floice/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/twarangupta/floice)](https://github.com/twarangupta/floice/releases/latest)
+
 Voice typing for Windows. Hold Ctrl+Alt+D, speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
@@ -11,7 +13,10 @@ Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and ge
 2. Download FloiceSetup.exe from the [Releases page](https://github.com/twarangupta/floice/releases) and run it. No admin rights needed.
 3. Paste your key when Floice asks for it. Done.
 
-If Windows says "Windows protected your PC", click "More info", then "Run anyway". It shows because Floice is not signed with a paid certificate.
+Floice is new and not signed with a paid certificate, so you may see two warnings. Both are safe to get past:
+
+- Your browser says the file "isn't commonly downloaded". In Edge, open Downloads, click the ... next to the file, then Keep, then Show more and Keep anyway. In Chrome, click Keep.
+- Windows says "Windows protected your PC". Click "More info", then "Run anyway".
 
 Prefer no install? Download the portable Floice.exe from the same page and run it from anywhere.
 
@@ -72,6 +77,11 @@ Needs Python 3.11 or newer.
     build_installer.bat  builds dist\FloiceSetup-<version>.exe (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
 
 Built with Python, tkinter, Pillow, pystray, sounddevice and the Groq API. The code is in the floice folder: app.py runs the show, hotkey.py, recorder.py and transcriber.py do the work, overlay.py and settings.py are the UI.
+
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Open an [issue](https://github.com/twarangupta/floice/issues) or read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. Tests run with `python -m pytest`, and every pull request is built automatically.
 
 
 ## License
