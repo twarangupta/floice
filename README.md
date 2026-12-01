@@ -6,15 +6,21 @@ Floice works in any app: ChatGPT, Claude, VS Code, Notepad, your browser, chat a
 
 Floice never types or pastes for you. It only copies the text. You decide where and when to paste.
 
-> Status: early version. Dictation, clipboard, history, sounds and the tray icon work today. The floating on-screen overlay and the one-click .exe are coming next.
+> Status: early version. Everything below works today. A settings window for the API key, start with Windows and a one-click .exe are coming next.
 
 
 ## How it works
 
 1. Click into any text box.
-2. Press Ctrl+Alt+D and speak. You hear a short rising beep and the tray icon turns red.
-3. Press Ctrl+Alt+D again to stop. You hear a falling beep.
-4. After a second or two the text is copied. Press Ctrl+V to paste it.
+2. Press Ctrl+Alt+D and speak. You hear a soft rising chime, and a small pill with a red mic and moving voice bars appears at the bottom of your screen.
+3. Press Ctrl+Alt+D again to stop. You hear a falling chime and the pill says "Transcribing".
+4. After a second or two the text is copied and the pill shows a preview. Press Ctrl+V to paste it.
+
+The pill never takes focus, so your cursor stays where you were typing. While it is on screen:
+
+- Listening: the X cancels the recording.
+- Preview: it stays for about 4 seconds, longer while your mouse is over it. The X undoes the copy and puts back what was on your clipboard before.
+- Error: click "Click here to try again" to retry with the same recording, or the X to close it.
 
 Hold to talk: you can also hold Ctrl+Alt+D down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go. Holding the shortcut does not type a space into your app, because Windows keeps registered shortcuts for Floice.
 
@@ -78,7 +84,8 @@ All options are listed in the file the first time Floice runs:
 | hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+d |
 | hold_to_talk | Also allow holding the shortcut while you speak, and letting go to stop | true |
 | hold_threshold_seconds | How long a press must be to count as a hold | 0.5 |
-| sounds | Beeps when recording starts, stops and on errors | true |
+| sounds | Chimes when recording starts, stops and on errors | true |
+| preview_seconds | How long the preview stays on screen | 4 |
 | api_key | Your Groq key. The GROQ_API_KEY environment variable is used instead if it is set | empty |
 | model | whisper-large-v3-turbo (fast) or whisper-large-v3 (slower, sometimes more accurate) | whisper-large-v3-turbo |
 | language | "en" for English. Empty means auto detect | en |
@@ -161,7 +168,8 @@ Project layout:
 - floice/transcriber.py: Groq calls and text cleanup
 - floice/config.py: settings and file paths
 - floice/tray.py: tray icon and menu
-- floice/sounds.py: start, stop and error beeps
+- floice/sounds.py: start, stop and error chimes
+- floice/overlay.py: the floating pill (tkinter, never takes focus)
 - tools/poc.py: compares Whisper settings on one recording
 
 Run from source with a console:
