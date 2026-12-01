@@ -180,7 +180,10 @@ class Overlay:
     def _set_alpha(self, a: float) -> None:
         a = max(0.0, min(ALPHA, a))
         if abs(a - self._alpha) > 0.004:
-            self.win.attributes("-alpha", a)
+            if hasattr(self.window, "set_alpha"):
+                self.window.set_alpha(a)
+            else:
+                self.win.attributes("-alpha", a)
             self._alpha = a
 
     def _start(self, mode: str, w: float, h: float, draw, animated: bool, hide_after: float = 0.0) -> None:

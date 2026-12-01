@@ -32,11 +32,13 @@ def main() -> None:
     folder.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GROQ_API_KEY="gsk_screenshot_not_a_real_key")
     # Overlay window variants, one short run each, to compare how the startup card looks.
-    for style, transparent in (("borderless", "1"), ("borderless", "0"), ("help", "1"), ("help", "0")):
+    for style, transparent, alpha in (("plain", "0", "0"), ("plain", "0", "1"), ("borderless", "0", "0"),
+                                      ("borderless", "1", "1"), ("help", "1", "1")):
         p = subprocess.Popen([str(app / "Contents" / "MacOS" / "Floice")],
-                             env=dict(env, FLOICE_OVERLAY=style, FLOICE_OVERLAY_TRANSPARENT=transparent))
-        time.sleep(1.3)
-        shot(folder, f"0-variant-{style}-transparent{transparent}")
+                             env=dict(env, FLOICE_OVERLAY=style, FLOICE_OVERLAY_TRANSPARENT=transparent,
+                                      FLOICE_OVERLAY_ALPHA=alpha))
+        time.sleep(2.0)
+        shot(folder, f"0-variant-{style}-transparent{transparent}-alpha{alpha}")
         p.terminate()
         p.wait(10)
         time.sleep(0.5)

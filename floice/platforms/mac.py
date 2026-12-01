@@ -295,7 +295,9 @@ class OverlayWindow:
         # takes the keyboard) with real transparency.
         style = os.environ.get("FLOICE_OVERLAY", "borderless")
         transparent = os.environ.get("FLOICE_OVERLAY_TRANSPARENT", "1") == "1"
-        styled = False
+        self._use_alpha = os.environ.get("FLOICE_OVERLAY_ALPHA", "1") == "1"
+        self._logged = False
+        styled = style == "plain"
         if style == "help":
             for attrs in ("noActivates", "none"):
                 try:
@@ -319,13 +321,33 @@ class OverlayWindow:
             self.rgba = False
             self._bg = key
             root.configure(bg=key)
-        root.attributes("-alpha", 0.0)
+        self.set_alpha(0.0)
+        log.info("Overlay window: style=%s transparent=%s alpha=%s", style, self.rgba, self._use_alpha)
+
+    def set_alpha(self, a: float) -> None:
+        if self._use_alpha:
+            self.root.attributes("-alpha", a)
+
+    def _log_state(self) -> None:
+        """Log what macOS thinks of Floice's windows (for the build screenshots)."""
+        try:
+            r = self.root
+            log.info("Overlay Tk: mapped=%s geometry=%s alpha=%s viewable=%s",
+                     r.winfo_ismapped(), r.winfo_geometry(), r.attributes("-alpha"), r.winfo_viewable())
+            from AppKit import NSApplication
+            for w in NSApplication.sharedApplication().windows():
+                f = w.frame()
+                log.info("NSWindow %r visible=%s alpha=%.2f level=%s frame=(%d,%d %dx%d) opaque=%s",
+                         w.title(), w.isVisible(), w.alphaValue(), w.level(),
+                         f.origin.x, f.origin.y, f.size.width, f.size.height, w.isOpaque())
+        except Exception:
+            log.exception("Could not log the overlay state")
 
     def background(self, key: str) -> str:
         return self._bg
 
     def realize(self, alpha: float) -> None:
-        self.root.attributes("-alpha", alpha)
+        self.set_alpha(alpha)
 
     def set_key(self, key: str) -> None:
         if not self.rgba:
@@ -342,6 +364,9 @@ class OverlayWindow:
             self.root.attributes("-topmost", True)
             self.root.geometry(f"{w}x{h}+{x}+{y}")  # again: a withdrawn window may forget it
             self._shown = True
+            if not self._logged:
+                self._logged = True
+                self.root.after(400, self._log_state)
             # Showing a window can make Floice the active app. Hand the keyboard
             # back to the app the user is typing in.
             from .mac_paste import give_back_front
