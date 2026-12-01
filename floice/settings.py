@@ -230,6 +230,8 @@ class SettingsWindow:
         self._section(tab, "Clean up")
         self.fillers = self._switch(tab, 'Remove filler words like "um" and "uh"', self.cfg.get("remove_fillers", True))
         self.pauses = self._switch(tab, "Shorten long pauses (faster)", self.cfg.get("trim_silence", True))
+        self.fixes = self._switch(tab, 'Fix common tech word mistakes ("clod" to "Claude")',
+                                  self.cfg.get("builtin_fixes", True))
 
         self._section(tab, "Your words")
         ttk.Label(tab, text="Names and terms Floice should spell correctly, separated by commas.",
@@ -369,6 +371,7 @@ class SettingsWindow:
         new["model"] = next(v for v, label in MODELS if label == self.model.get())
         new["remove_fillers"] = bool(self.fillers.get())
         new["trim_silence"] = bool(self.pauses.get())
+        new["builtin_fixes"] = bool(self.fixes.get())
         words = [w.strip() for w in self.vocab.get("1.0", "end").replace("\n", ",").split(",")]
         new["vocabulary"] = [w for w in words if w]
 

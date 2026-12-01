@@ -44,12 +44,15 @@ DEFAULTS: dict = {
     "vocabulary": [
         "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "PostgreSQL",
         "Supabase", "Redis", "Docker", "Kubernetes", "JSON", "API", "REST", "GraphQL",
-        "GitHub", "VS Code", "Claude", "ChatGPT", "Python", "npm", "useState", "useEffect",
+        "GitHub", "VS Code", "Claude", "Claude Code", "ChatGPT", "Python", "npm", "useState",
+        "useEffect", "FastAPI", "Tailwind", "MongoDB",
     ],
     # If Whisper writes Hindi words in Devanagari, convert them to romanized Hinglish.
     "romanize_devanagari": True,
     "romanize_model": "openai/gpt-oss-20b",
-    # Fix words Whisper keeps getting wrong. Case-insensitive, whole words only.
+    # Fix common mishearings of tech words (clod -> Claude, git hub -> GitHub, ...).
+    "builtin_fixes": True,
+    # Your own fixes for words Whisper keeps getting wrong. Case-insensitive, whole words only.
     "replacements": {
         "super base": "Supabase",
         "post gres": "Postgres",
