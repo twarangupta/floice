@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import math
 import re
+import threading
+import time
 
 import groq
 
@@ -265,7 +267,40 @@ def validate_key(api_key: str, timeout: float = 15) -> tuple[bool, str]:
     """Cheap check (lists models). Returns (ok, message)."""
     try:
         groq.Groq(api_key=api_key, timeout=timeout, max_retries=0).models.list()
+        log.info("Key check passed")
         return True, "OK"
     except Exception as exc:
-        log.warning("Key validation failed: %s", exc)
+        log.warning("Key validation failed: %r (cause: %r)", exc, exc.__cause__)
         return False, friendly_error(exc)
+
+
+def check_key_in_background(widget, api_key: str, done, timeout: float = 15) -> None:
+    """Run validate_key off the UI thread so the window never freezes.
+
+    Calls done(ok, message) on the UI thread. Gives up after timeout + 5 s,
+    so the user always gets an answer.
+    """
+    box: dict = {}
+    log.info("Checking the API key with Groq")
+
+    def work():
+        box["result"] = validate_key(api_key, timeout)
+
+    threading.Thread(target=work, daemon=True, name="key-check").start()
+    start = time.monotonic()
+
+    def poll():
+        try:
+            if not widget.winfo_exists():
+                return
+        except Exception:
+            return
+        if "result" in box:
+            done(*box["result"])
+        elif time.monotonic() - start > timeout + 5:
+            log.warning("Key check gave no answer after %.0f s", timeout + 5)
+            done(False, "Groq did not answer. Check your internet connection and try again.")
+        else:
+            widget.after(100, poll)
+
+    widget.after(100, poll)

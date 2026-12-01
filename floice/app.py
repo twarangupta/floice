@@ -413,7 +413,7 @@ def ask_api_key(root, cfg: dict) -> str | None:
     import tkinter as tk
     import webbrowser
 
-    from .transcriber import validate_key
+    from .transcriber import check_key_in_background
 
     result: dict = {"key": None}
     win = tk.Toplevel(root)
@@ -443,19 +443,26 @@ def ask_api_key(root, cfg: dict) -> str | None:
         if not key:
             status.config(text="Please paste your key first.")
             return
+        if str(save_button["state"]) == "disabled":
+            return  # a check is already running
         status.config(text="Checking the key with Groq...", fg="#555555")
-        win.update()
-        ok, msg = validate_key(key)
-        if not ok:
-            status.config(text=f"That key did not work: {msg}", fg="#b91c1c")
-            return
-        cfg["api_key"] = key
-        config.save_config(cfg)
-        result["key"] = key
-        win.destroy()
+        save_button.config(state="disabled")
+
+        def checked(ok, msg):
+            if not ok:
+                save_button.config(state="normal")
+                status.config(text=f"That key did not work: {msg}", fg="#b91c1c")
+                return
+            cfg["api_key"] = key
+            config.save_config(cfg)
+            result["key"] = key
+            win.destroy()
+
+        check_key_in_background(win, key, checked)
 
     tk.Button(buttons, text="Cancel", width=10, command=win.destroy).pack(side="right", padx=(8, 0))
-    tk.Button(buttons, text="Save", width=10, command=save, default="active").pack(side="right")
+    save_button = tk.Button(buttons, text="Save", width=10, command=save, default="active")
+    save_button.pack(side="right")
     entry.bind("<Return>", save)
     win.protocol("WM_DELETE_WINDOW", win.destroy)
     win.update_idletasks()
@@ -500,6 +507,18 @@ def selftest(out_path: str) -> None:
         return pystray.Icon.__module__
 
     check("groq", lambda: __import__("groq").__version__)
+
+    def groq_network():
+        # A made-up key: Groq must answer "rejected". "Can't reach Groq" means the
+        # built app cannot make HTTPS calls (certificates, network).
+        from .transcriber import validate_key
+        start = time.monotonic()
+        ok, msg = validate_key("gsk_selftest_not_a_real_key", timeout=15)
+        if "rejected" not in msg:
+            raise RuntimeError(msg)
+        return f"ok ({time.monotonic() - start:.1f} s)"
+
+    check("groq_network", groq_network)
     check("audio", audio)
     check("tkinter", tk_check)
     check("pystray", tray_backend)

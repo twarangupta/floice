@@ -89,6 +89,7 @@ class SettingsWindow:
         self.cfg = copy.deepcopy(runtime.cfg)
         self._capturing = False
         self._recorder = None  # KeyRecorder while recording a new shortcut on a Mac
+        self._checking_key = False  # True while the Groq key check runs
         self._held_mods: set[str] = set()
         self._themed: list[tuple[tk.Label, str]] = []
 
@@ -575,17 +576,27 @@ class SettingsWindow:
             self.show_page("account")
             self.status.config(text="The API key cannot be empty.")
             return
-        if key != (self.runtime.cfg.get("api_key") or ""):
-            from .transcriber import validate_key
-            self.status.config(text="Checking the key with Groq...")
-            self.win.update()
-            ok, msg = validate_key(key)
-            if not ok:
-                self.show_page("account")
-                self.status.config(text=f"That key did not work: {msg}")
-                return
         new["api_key"] = key
+        if key != (self.runtime.cfg.get("api_key") or ""):
+            if self._checking_key:
+                return
+            from .transcriber import check_key_in_background
+            self.status.config(text="Checking the key with Groq...")
+            self._checking_key = True
 
+            def checked(ok, msg):
+                self._checking_key = False
+                if not ok:
+                    self.show_page("account")
+                    self.status.config(text=f"That key did not work: {msg}")
+                    return
+                self._finish_save(new)
+
+            check_key_in_background(self.win, key, checked)
+            return
+        self._finish_save(new)
+
+    def _finish_save(self, new: dict) -> None:
         error = self.runtime.apply_settings(new, autostart=bool(self.autostart.get()))
         if error:
             self.show_page("general")
