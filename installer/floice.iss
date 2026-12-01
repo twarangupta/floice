@@ -1,4 +1,4 @@
-; Inno Setup script for Floice. Build with build_installer.bat (needs Inno Setup 6, free).
+; Inno Setup script for Floice. Build with scripts\build_installer.bat (needs Inno Setup 6, free).
 ; Installs per user (no admin rights needed) into %LOCALAPPDATA%\Programs\Floice.
 
 #define AppName "Floice"

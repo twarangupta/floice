@@ -1,4 +1,4 @@
-"""Start with Windows: a value under HKCU\\...\\Run. Works for the .exe and for pythonw + run.pyw."""
+"""Start with Windows: a value under HKCU\\...\\Run. Works for the .exe and for pythonw + scripts/run.pyw."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def startup_command() -> str:
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     if not pythonw.is_file():
         pythonw = Path(sys.executable)
-    script = Path(__file__).resolve().parent.parent / "run.pyw"
+    script = Path(__file__).resolve().parent.parent / "scripts" / "run.pyw"
     return f'"{pythonw}" "{script}"'
 
 

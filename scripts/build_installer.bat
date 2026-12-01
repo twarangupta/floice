@@ -1,9 +1,9 @@
 @echo off
 rem Builds the installer dist\FloiceSetup-<version>.exe (free tools only: PyInstaller + Inno Setup 6).
 rem Install Inno Setup once with:  winget install JRSoftware.InnoSetup
-cd /d "%~dp0"
+cd /d "%~dp0.."
 if not exist ".venv\Scripts\python.exe" (
-    echo .venv not found. Run setup.bat first.
+    echo .venv not found. Run scripts\setup.bat first.
     pause
     exit /b 1
 )
@@ -33,7 +33,8 @@ rem Folder build (starts faster than the single-file exe).
     --hidden-import pystray._win32 ^
     --collect-data sv_ttk ^
     --distpath dist ^
-    run.pyw || (echo Build failed & pause & exit /b 1)
+    --paths . ^
+    scripts\run.pyw || (echo Build failed & pause & exit /b 1)
 
 "%ISCC%" /DAppVersion=%VERSION% installer\floice.iss || (echo Installer build failed & pause & exit /b 1)
 

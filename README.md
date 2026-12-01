@@ -68,20 +68,20 @@ To uninstall, use Windows Settings, Apps, Installed apps. Delete `%APPDATA%\Floi
 
 ## Run from source
 
-Needs Python 3.11 or newer.
+Needs Python 3.11 or newer. The helper scripts are in the scripts folder:
 
-    setup.bat            creates .venv and installs requirements
-    run.bat              starts Floice in the background
-    run_debug.bat        starts Floice with a console for errors
-    build.bat            builds dist\Floice.exe (portable)
-    build_installer.bat  builds dist\FloiceSetup-<version>.exe (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
+    scripts\setup.bat            creates .venv and installs requirements
+    scripts\run.bat              starts Floice in the background
+    scripts\run_debug.bat        starts Floice with a console for errors
+    scripts\build.bat            builds dist\Floice.exe (portable)
+    scripts\build_installer.bat  builds dist\FloiceSetup-<version>.exe (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
 
 Built with Python, tkinter, Pillow, pystray, sounddevice and the Groq API. The code is in the floice folder: app.py runs the show, hotkey.py, recorder.py and transcriber.py do the work, overlay.py and settings.py are the UI.
 
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Open an [issue](https://github.com/twarangupta/floice/issues) or read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. Tests run with `python -m pytest`, and every pull request is built automatically.
+Bug reports, ideas and pull requests are welcome. Open an [issue](https://github.com/twarangupta/floice/issues) or read [CONTRIBUTING.md](.github/CONTRIBUTING.md) to get set up. Tests run with `python -m pytest`, and every pull request is built automatically.
 
 
 ## License

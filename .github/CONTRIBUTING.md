@@ -18,12 +18,12 @@ You need Windows 10 or 11 and Python 3.11 or newer.
 
     git clone https://github.com/twarangupta/floice.git
     cd floice
-    setup.bat
+    scripts\setup.bat
     .venv\Scripts\python -m pip install -r requirements-dev.txt
 
 Run it with a console so you see errors:
 
-    run_debug.bat
+    scripts\run_debug.bat
 
 Run the tests (no microphone or API key needed):
 
@@ -31,8 +31,8 @@ Run the tests (no microphone or API key needed):
 
 Build locally if you want to try the exe or the installer:
 
-    build.bat              dist\Floice.exe
-    build_installer.bat    dist\FloiceSetup-<version>.exe (needs Inno Setup 6)
+    scripts\build.bat              dist\Floice.exe
+    scripts\build_installer.bat    dist\FloiceSetup-<version>.exe (needs Inno Setup 6)
 
 
 ## Where things are
@@ -48,8 +48,10 @@ Build locally if you want to try the exe or the installer:
     floice/tray.py         tray icon and menu
     floice/config.py       settings file and defaults
     tests/                 pytest tests
+    scripts/               setup, run and build scripts
     installer/floice.iss   Inno Setup script
     tools/poc.py           compares Whisper settings on one recording
+    .github/               this guide, security policy, issue forms and the build workflow
 
 
 ## Pull requests
@@ -57,7 +59,7 @@ Build locally if you want to try the exe or the installer:
 1. Fork the repo and create a branch from dev.
 2. Keep the change focused on one thing.
 3. Add or update a test in tests/ when you change behaviour that can be tested without hardware (text clean-up, settings, hotkey parsing).
-4. Run the tests, and try the change with run_debug.bat if it touches the mic, hotkey or UI.
+4. Run the tests, and try the change with scripts\run_debug.bat if it touches the mic, hotkey or UI.
 5. Open the pull request against dev. GitHub Actions runs the tests and builds the installer for every pull request.
 
 Changes are merged into dev first, then into main after they have been tried on a real machine.
