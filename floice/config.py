@@ -23,7 +23,7 @@ DEFAULTS: dict = {
     #   "toggle": press to start, press again to stop
     #   "hold":   hold it down while you talk, let go to stop
     #   "both":   a quick tap toggles, a longer hold stops when you let go
-    "trigger_mode": "both",
+    "trigger_mode": "hold",
     # In "both" mode, a press longer than this counts as a hold.
     "hold_threshold_seconds": 0.5,
     # Paste the text for you (presses Ctrl+V in the active window). The text is still
@@ -124,7 +124,7 @@ def load_config() -> dict:
         del user["hold_to_talk"]
         changed = True
     if user.get("trigger_mode") not in (None, *TRIGGER_MODES):
-        user["trigger_mode"] = "both"
+        user["trigger_mode"] = "hold"
         changed = True
 
     cfg = copy.deepcopy(DEFAULTS)
