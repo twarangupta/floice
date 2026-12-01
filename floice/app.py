@@ -7,7 +7,6 @@ put events into `events`; the main thread handles them in `handle()` and calls
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import queue
 import sys
@@ -22,6 +21,7 @@ import pyperclip
 
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
+from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, system
 from .recorder import Recorder, RecorderError, Recording
 from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
@@ -112,7 +112,7 @@ class ConsoleUI:
         self._line("Transcribing...")
 
     def show_preview(self, text: str, pasted: bool = False) -> None:
-        self._line("Pasted (also on the clipboard):" if pasted else "Copied. Ctrl+V to paste:")
+        self._line("Pasted (also on the clipboard):" if pasted else f"Copied. {PASTE_KEYS} to paste:")
         print("  " + text)
 
     def show_notice(self, text: str) -> None:
@@ -348,7 +348,7 @@ class Controller:
             self.ui.show_error(str(exc), can_retry=False)
             return
         self.previous_clipboard = previous
-        self.ui.show_notice("Copied from recent. Ctrl+V to paste.")
+        self.ui.show_notice(f"Copied from recent. {PASTE_KEYS} to paste.")
 
     def undo(self) -> None:
         """Put back what was on the clipboard before the last transcript."""
@@ -390,7 +390,6 @@ def setup_logging(console: bool) -> None:
 # ---------------------------------------------------------------- startup helpers
 
 HAS_CONSOLE = sys.stdout is not None  # False when started with pythonw (scripts/run.bat)
-_instance_mutex = None
 
 
 def say(text: str) -> None:
@@ -399,19 +398,13 @@ def say(text: str) -> None:
 
 
 def show_message(title: str, text: str, error: bool = False) -> None:
-    """A Windows message box, so problems are visible even without a console."""
+    """A native message box, so problems are visible even without a console."""
     say(text)
-    flags = 0x10 if error else 0x40  # MB_ICONERROR / MB_ICONINFORMATION
-    ctypes.windll.user32.MessageBoxW(None, text, title, flags | 0x10000)  # MB_SETFOREGROUND
+    system.show_message(title, text, error)
 
 
 def already_running() -> bool:
-    """Single instance check with a named mutex."""
-    global _instance_mutex
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _instance_mutex = kernel32.CreateMutexW(None, False, "Local\\Floice.SingleInstance")
-    return ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+    return system.already_running()
 
 
 def ask_api_key(root, cfg: dict) -> str | None:
@@ -427,14 +420,16 @@ def ask_api_key(root, cfg: dict) -> str | None:
     win.resizable(False, False)
     win.attributes("-topmost", True)
     pad = {"padx": 16}
-    font = ("Segoe UI", 10)
+    size = round(10 * system.UI_FONT_SCALE)
+    font = (system.UI_FONT_FALLBACK, size)
 
     tk.Label(win, text="Floice needs a free Groq API key to turn speech into text.",
-             font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(16, 4), **pad)
+             font=(system.UI_FONT_FALLBACK, size, "bold") if "strong" in system.UI_BOLD
+             else (system.UI_FONTS["strong"][-1], size)).pack(anchor="w", pady=(16, 4), **pad)
     link = tk.Label(win, text="Get one at console.groq.com/keys", fg="#2563eb", cursor="hand2", font=font)
     link.pack(anchor="w", **pad)
     link.bind("<Button-1>", lambda _e: webbrowser.open("https://console.groq.com/keys"))
-    tk.Label(win, text="Paste it here (it is saved on this PC only):", font=font).pack(anchor="w", pady=(12, 4), **pad)
+    tk.Label(win, text=f"Paste it here (it is saved on {THIS_COMPUTER} only):", font=font).pack(anchor="w", pady=(12, 4), **pad)
     entry = tk.Entry(win, show="\u2022", width=52, font=font)
     entry.pack(anchor="w", **pad)
     status = tk.Label(win, text="", fg="#b91c1c", font=font)
@@ -466,6 +461,7 @@ def ask_api_key(root, cfg: dict) -> str | None:
     x = (win.winfo_screenwidth() - win.winfo_width()) // 2
     y = (win.winfo_screenheight() - win.winfo_height()) // 3
     win.geometry(f"+{x}+{y}")
+    system.activate_app()
     win.focus_force()
     entry.focus_set()
     root.wait_window(win)
@@ -518,6 +514,35 @@ def selftest(out_path: str) -> None:
         r.destroy()
 
     check("settings_theme", theme)
+
+    def overlay():
+        import tkinter as tk
+        from .overlay import Overlay
+        r = tk.Tk()
+        r.withdraw()
+        o = Overlay(r, on_cancel=lambda: None, on_undo=lambda: None, on_retry=lambda: None)
+        o.show_listening()
+        o.update_listening(1.0, 0.5)
+        o.step()
+        o.show_preview("Hello from the self-test", pasted=True)
+        o.step()
+        o.hide()
+        o.close()
+        r.destroy()
+        return f"ok ({o.fps} fps, rgba={o.window.rgba})"
+
+    def hotkey_backend():
+        from .hotkey import HotkeyListener, parse_hotkey
+        parse_hotkey("ctrl+alt+d")
+        return HotkeyListener.__module__
+
+    check("overlay", overlay)
+    check("hotkey_backend", hotkey_backend)
+    check("paste_backend", lambda: __import__("floice.paste", fromlist=["x"]).paste_now.__module__)
+    if IS_MAC:
+        check("quartz", lambda: __import__("Quartz").CGEventTapCreate and "ok")
+        check("appkit", lambda: __import__("AppKit").NSWorkspace and "ok")
+        check("accessibility_api", lambda: f"ok (trusted={system.is_trusted()})")
     check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
     results["frozen"] = bool(getattr(sys, "frozen", False))
     with open(out_path, "w", encoding="utf-8") as f:
@@ -619,8 +644,9 @@ def main() -> None:
         return
     setup_logging(console=HAS_CONSOLE)
     if already_running():
-        show_message("Floice", "Floice is already running. Look for the mic icon near the clock.")
+        show_message("Floice", f"Floice is already running. Look for the mic icon {TRAY_PLACE}.")
         return
+    system.request_permissions()  # macOS asks for Accessibility once (shortcut and paste)
 
     from .overlay import Overlay, enable_dpi_awareness
     enable_dpi_awareness()  # before Tk is created
@@ -656,8 +682,12 @@ def main() -> None:
         runtime.start_hotkey(cfg["hotkey"])
     except HotkeyError as exc:
         log.error("%s", exc)
-        show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings (right-click the "
-                     "mic icon near the clock).", error=True)
+        if IS_MAC and not system.is_trusted():
+            system.open_accessibility_settings()
+            show_message("Floice", system.ACCESSIBILITY_HELP, error=True)
+        else:
+            show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings ({SETTINGS_HOW}).",
+                         error=True)
 
     from .tray import Tray
     tray = Tray(controller, cfg["hotkey"])
@@ -694,7 +724,8 @@ def main() -> None:
             else:
                 root.after(30, pump)
 
-    say(f"Floice is running. Press {cfg['hotkey']} to dictate. Change it in Settings from the tray icon.")
+    say(f"Floice is running. Press {cfg['hotkey']} to dictate. Change it in Settings from the mic icon "
+        f"{TRAY_PLACE}.")
     say("Quit with Ctrl+C here or from the tray icon.")
     root.after(30, pump)
     try:

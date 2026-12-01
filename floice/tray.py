@@ -1,15 +1,15 @@
-"""System tray icon. Runs in its own thread; menu clicks only post events to the controller."""
+"""Tray icon (menu bar icon on a Mac). Menu clicks only post events to the controller."""
 
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 
 import pystray
 from PIL import Image, ImageDraw
 
 from . import config, startup
+from .platforms import STARTUP_LABEL, system
 
 log = logging.getLogger(__name__)
 
@@ -38,13 +38,8 @@ def short_label(text: str, limit: int = 48) -> str:
 
 
 def open_in_notepad(path: Path) -> None:
-    try:
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
-        subprocess.Popen(["notepad.exe", str(path)])
-    except OSError:
-        log.exception("Could not open %s", path)
+    """Open a text file in Notepad (TextEdit on a Mac)."""
+    system.open_text_file(path)
 
 
 class Tray:
@@ -52,7 +47,8 @@ class Tray:
         self.controller = controller
         self.hotkey = hotkey
         self._icons = {False: make_icon(IDLE_COLOR), True: make_icon(RECORDING_COLOR)}
-        self.icon = pystray.Icon("Floice", self._icons[False], f"Floice ({hotkey})", self._menu())
+        self.icon = pystray.Icon("Floice", self._icons[False], f"Floice ({hotkey})", self._menu(),
+                                **system.tray_options())
 
     def _menu(self) -> pystray.Menu:
         return pystray.Menu(
@@ -61,7 +57,7 @@ class Tray:
             pystray.MenuItem("Recent", pystray.Menu(self._recent_items)),
             pystray.MenuItem("Settings", lambda icon, item: self.controller.post("settings"), default=True),
             pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
-            pystray.MenuItem("Start with Windows", self._toggle_startup,
+            pystray.MenuItem(STARTUP_LABEL, self._toggle_startup,
                              checked=lambda item: startup.is_enabled()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda icon, item: self.controller.post("quit")),
@@ -85,7 +81,7 @@ class Tray:
     # ---- called from the main thread
     def start(self) -> None:
         startup.refresh()
-        self.icon.run_detached()
+        system.show_tray(self.icon)
 
     def set_hotkey(self, hotkey: str) -> None:
         self.hotkey = hotkey
@@ -112,6 +108,6 @@ class Tray:
 
     def stop(self) -> None:
         try:
-            self.icon.stop()
+            system.hide_tray(self.icon)
         except Exception:
             log.debug("Tray stop failed", exc_info=True)

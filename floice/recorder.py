@@ -12,6 +12,8 @@ from dataclasses import dataclass
 import numpy as np
 import sounddevice as sd
 
+from .platforms import MIC_PRIVACY
+
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
@@ -131,7 +133,7 @@ class Recorder:
             log.exception("Could not open microphone")
             raise RecorderError(
                 "Could not open the microphone. Check that one is connected and that "
-                "apps are allowed to use it (Windows Settings > Privacy > Microphone)."
+                f"apps are allowed to use it ({MIC_PRIVACY})."
             ) from exc
         self._stream = stream
         log.info("Recording started")

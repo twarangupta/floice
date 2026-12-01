@@ -6,10 +6,12 @@ import pytest
 
 from floice import app, config
 from floice.hotkey import HotkeyError, parse_hotkey
+from floice.platforms import IS_MAC
 from floice.recorder import Recording
 
 
-def test_parse_hotkey():
+@pytest.mark.skipif(IS_MAC, reason="Windows key codes")
+def test_parse_hotkey_windows():
     assert parse_hotkey("ctrl+alt+d") == (0x0002 | 0x0001, ord("D"))
     assert parse_hotkey("Ctrl + Shift + F9") == (0x0002 | 0x0004, 0x78)
 

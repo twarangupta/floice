@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import math
 import struct
-import winsound
 
 from . import config
+from .platforms import system
 from .recorder import to_wav
 
 log = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ class Sounds:
             self._write_files()
 
     def _write_files(self) -> None:
-        # winsound cannot play from memory without blocking, so the sounds live in small files.
+        # The players cannot play from memory without blocking, so the sounds live in small files.
         try:
             for name, path in self.paths.items():
                 if not path.is_file():
@@ -69,9 +69,6 @@ class Sounds:
         if not self.enabled:
             return
         try:
-            winsound.PlaySound(
-                str(self.paths[name]),
-                winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
-            )
+            system.play_sound(self.paths[name])
         except Exception:
             log.debug("Could not play sound %s", name, exc_info=True)

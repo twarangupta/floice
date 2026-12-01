@@ -1,4 +1,4 @@
-"""Write the app icon (build\\floice.ico) used by the build scripts."""
+"""Write the app icon used by the build scripts: build/floice.ico (Windows) or build/floice.png (Mac)."""
 
 import sys
 from pathlib import Path
@@ -9,5 +9,8 @@ from floice.tray import make_icon  # noqa: E402
 
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "build/floice.ico")
 out.parent.mkdir(parents=True, exist_ok=True)
-make_icon(size=256).save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+if out.suffix.lower() == ".png":  # macOS: PyInstaller turns the PNG into an .icns
+    make_icon(size=512).save(out)
+else:
+    make_icon(size=256).save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 print(f"Wrote {out}")
