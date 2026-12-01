@@ -46,6 +46,7 @@ class Tray:
     def __init__(self, controller, hotkey: str):
         self.controller = controller
         self.hotkey = hotkey
+        self._update: tuple[str, object] | None = None  # (version, show callback)
         self._icons = {False: make_icon(IDLE_COLOR), True: make_icon(RECORDING_COLOR)}
         self.icon = pystray.Icon("Floice", self._icons[False], f"Floice ({hotkey})", self._menu(),
                                 **system.tray_options())
@@ -59,9 +60,21 @@ class Tray:
             pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
             pystray.MenuItem(STARTUP_LABEL, self._toggle_startup,
                              checked=lambda item: startup.is_enabled()),
+            self._update_item(),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda icon, item: self.controller.post("quit")),
         )
+
+    def _update_item(self) -> pystray.MenuItem:
+        if self._update is not None:
+            version, show = self._update
+            return pystray.MenuItem(f"Update to {version}", lambda icon, item: show())
+        return pystray.MenuItem("Check for updates", lambda icon, item: self.controller.post("update_check"))
+
+    def set_update(self, version: str, show) -> None:
+        """Show "Update to X" in the menu."""
+        self._update = (version, show)
+        self.set_hotkey(self.hotkey)  # rebuilds the menu
 
     def _recent_items(self):
         recent = list(self.controller.recent)

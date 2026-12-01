@@ -138,6 +138,17 @@ jobs:
           # The build machine has no microphone, so the audio check is skipped here.
           python -c "import json,sys; r=json.load(open('selftest.json')); bad=[k for k,v in r.items() if k!='audio' and str(v).startswith('FAILED')]; print('failed:', bad); sys.exit(1 if bad else 0)"
 
+      - name: Screenshots of the Mac app
+        continue-on-error: true
+        run: python tools/mac_screens.py dist/Floice.app shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshots-${{ github.sha }}
+          path: shots/
+          retention-days: 7
+
       - name: Collect files
         run: |
           mkdir -p out
