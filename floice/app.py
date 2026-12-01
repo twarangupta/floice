@@ -485,6 +485,7 @@ def ask_api_key(root, cfg: dict) -> str | None:
     win.focus_force()
     entry.focus_set()
     root.wait_window(win)
+    system.release_front()
     return result["key"]
 
 

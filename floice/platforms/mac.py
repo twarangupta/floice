@@ -7,6 +7,7 @@ AppKit and Quartz come from PyObjC (installed only on macOS, see requirements.tx
 from __future__ import annotations
 
 import logging
+import os
 import plistlib
 import shlex
 import subprocess
@@ -96,13 +97,37 @@ def request_permissions() -> None:
         log.debug("Could not request Accessibility permission", exc_info=True)
 
 
+_previous_app = None  # the app that was in front before Floice opened a window
+
+
 def activate_app() -> None:
     """Bring Floice to the front, so a window it opens (Settings, the key prompt) gets focus."""
+    global _previous_app
     try:
-        from AppKit import NSApplication
+        from AppKit import NSApplication, NSWorkspace
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if front is not None and front.processIdentifier() != os.getpid():
+            _previous_app = front
         NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
     except Exception:
         log.debug("Could not activate Floice", exc_info=True)
+
+
+def release_front() -> None:
+    """After Floice closes its window, give the front back to the app that had it.
+    Otherwise Floice stays the active app and the next paste has nowhere to go."""
+    try:
+        from AppKit import NSWorkspace
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if front is not None and front.processIdentifier() != os.getpid():
+            return  # the user already moved on
+        if _previous_app is not None and not _previous_app.isTerminated():
+            _previous_app.activateWithOptions_(2)  # NSApplicationActivateIgnoringOtherApps
+        else:
+            from AppKit import NSApplication
+            NSApplication.sharedApplication().hide_(None)  # macOS picks the next app
+    except Exception:
+        log.debug("Could not release the front", exc_info=True)
 
 
 def open_accessibility_settings() -> None:
@@ -306,6 +331,10 @@ class OverlayWindow:
             self.root.deiconify()
             self.root.attributes("-topmost", True)
             self._shown = True
+            # Showing a window can make Floice the active app. Hand the keyboard
+            # back to the app the user is typing in.
+            from .mac_paste import give_back_front
+            self.root.after(30, give_back_front)
 
     def hide(self) -> None:
         if self._shown:

@@ -53,6 +53,16 @@ def remember_target() -> None:
         log.info("Paste target: %s", app.localizedName())
 
 
+def give_back_front() -> None:
+    """If showing the pill made Floice the active app, make the remembered app active
+    again right away, so its text field keeps the keyboard. Does not wait."""
+    try:
+        if _target is not None and not _target.isTerminated() and _foreground_is_ours():
+            _target.activateWithOptions_(2)  # NSApplicationActivateIgnoringOtherApps
+    except Exception:
+        log.debug("Could not give the front back", exc_info=True)
+
+
 def _bring_back_target() -> bool:
     """If Floice is in front, give the front back to the remembered app."""
     if _target is None or _target.isTerminated():
