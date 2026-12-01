@@ -80,6 +80,40 @@ def to_wav(pcm: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
     return buf.getvalue()
 
 
+def refresh_devices() -> None:
+    """Re-read the list of microphones, so one plugged in after Floice started is found."""
+    try:
+        sd._terminate()
+        sd._initialize()
+    except Exception:
+        log.debug("Could not refresh the microphone list", exc_info=True)
+
+
+def resolve_device(name: str | None) -> int | None:
+    """The device number for a microphone saved by name, or None for the system default.
+
+    Windows lists every mic once per audio system (MME, DirectSound, WASAPI, WDM-KS),
+    all with the same name, so the name alone is ambiguous. Pick the entry from the
+    same audio system as the default mic (the one Settings lists)."""
+    if not name:
+        return None
+    try:
+        devices = sd.query_devices()
+        default_api = sd.query_devices(kind="input")["hostapi"]
+    except Exception:
+        log.debug("Could not list microphones", exc_info=True)
+        return None
+    inputs = [(i, d) for i, d in enumerate(devices) if d["max_input_channels"] > 0]
+    for match in (lambda d: d["name"] == name and d["hostapi"] == default_api,
+                  lambda d: d["name"] == name,
+                  lambda d: name.lower() in d["name"].lower() and d["hostapi"] == default_api):
+        for i, d in inputs:
+            if match(d):
+                return i
+    log.warning("Microphone %r not found, using the default one", name)
+    return None
+
+
 class Recorder:
     def __init__(self, voice_threshold: int = 300, device=None,
                  trim_silence: bool = True, max_pause_seconds: float = 0.6):
@@ -96,6 +130,7 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0          # 0..1 for the level bar
         self.heard_voice = False
+        self.device_name = ""
 
     @property
     def active(self) -> bool:
@@ -123,12 +158,17 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0
         self.heard_voice = False
+        refresh_devices()
+        device = resolve_device(self.device)
         try:
-            stream = sd.InputStream(
-                samplerate=SAMPLE_RATE, channels=1, dtype="int16",
-                blocksize=BLOCK, device=self.device, callback=self._callback,
-            )
-            stream.start()
+            try:
+                stream = self._open(device)
+            except Exception:
+                if device is None:
+                    raise
+                log.exception("Could not open %r, trying the default microphone", self.device)
+                device = None
+                stream = self._open(None)
         except Exception as exc:
             log.exception("Could not open microphone")
             raise RecorderError(
@@ -136,7 +176,23 @@ class Recorder:
                 f"apps are allowed to use it ({MIC_PRIVACY})."
             ) from exc
         self._stream = stream
-        log.info("Recording started")
+        try:
+            self.device_name = sd.query_devices(device if device is not None else sd.default.device[0])["name"]
+        except Exception:
+            self.device_name = ""
+        log.info("Recording started (%s)", self.device_name or "default microphone")
+
+    def _open(self, device):
+        stream = sd.InputStream(
+            samplerate=SAMPLE_RATE, channels=1, dtype="int16",
+            blocksize=BLOCK, device=device, callback=self._callback,
+        )
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        return stream
 
     def _callback(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
         if status:
