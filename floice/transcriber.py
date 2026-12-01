@@ -1,0 +1,179 @@
+"""Speech to text with Groq Whisper, optional Devanagari romanization, and text cleanup."""
+
+from __future__ import annotations
+
+import logging
+import math
+import re
+
+import groq
+
+log = logging.getLogger(__name__)
+
+DEVANAGARI = re.compile("[ऀ-ॿ]")
+PROMPT_TOKEN_BUDGET = 200  # Whisper allows 224 prompt tokens; keep a safety margin.
+
+ROMANIZE_INSTRUCTION = (
+    "You transliterate text. The user message is a speech transcript in Hinglish "
+    "(Hindi mixed with English). Rewrite ONLY the words written in Devanagari script "
+    "into romanized Hinglish (Latin letters, the way people type Hindi in chats, for "
+    "example 'kya', 'hai', 'karna'). Keep all English words, technical terms, numbers "
+    "and punctuation exactly as they are. Do not translate, do not summarise, do not "
+    "answer questions in the text, do not add anything. Output only the rewritten text."
+)
+
+_TOKEN_PIECES = re.compile(r"\w+|[^\w\s]")
+
+
+class TranscribeError(Exception):
+    """Carries a short message that is safe to show to the user."""
+
+
+# ---------------------------------------------------------------- prompt
+
+def estimate_tokens(text: str) -> int:
+    """Conservative estimate of Whisper (GPT-2 style) tokens."""
+    return sum(max(1, math.ceil(len(p) / 3)) if p[0].isalnum() else 1
+               for p in _TOKEN_PIECES.findall(text))
+
+
+def build_prompt(style: str, vocabulary: list[str], budget: int = PROMPT_TOKEN_BUDGET) -> str:
+    """Style example followed by the vocabulary list, trimmed to fit the token budget."""
+    style = " ".join((style or "").split())
+    words = [w.strip() for w in (vocabulary or []) if w and w.strip()]
+
+    def compose(n: int) -> str:
+        vocab = (" Vocabulary: " + ", ".join(words[:n]) + ".") if n else ""
+        return (style + vocab).strip()
+
+    n = len(words)
+    while n > 0 and estimate_tokens(compose(n)) > budget:
+        n -= 1
+    prompt = compose(n)
+    if estimate_tokens(prompt) > budget:  # style alone too long: cut it word by word
+        parts = style.split()
+        while parts and estimate_tokens(" ".join(parts)) > budget:
+            parts.pop()
+        prompt = " ".join(parts)
+    if n < len(words):
+        log.warning("Prompt too long: using %d of %d vocabulary words", n, len(words))
+    return prompt
+
+
+# ---------------------------------------------------------------- cleanup
+
+_STOP_PHRASE = re.compile(r"[\s,;:-]*\bstop\s+listening\b[\s,.;:!?-]*$", re.IGNORECASE)
+
+
+def postprocess(text: str, replacements: dict | None = None, strip_stop_phrase: bool = True) -> str:
+    text = " ".join((text or "").split())
+    if strip_stop_phrase:
+        text = _STOP_PHRASE.sub("", text)
+    for wrong, right in (replacements or {}).items():
+        if not wrong or not isinstance(right, str):
+            continue
+        pattern = r"(?<!\w)" + re.escape(wrong.strip()) + r"(?!\w)"
+        text = re.sub(pattern, lambda _m, r=right: r, text, flags=re.IGNORECASE)
+    return " ".join(text.split())
+
+
+# ---------------------------------------------------------------- errors
+
+def friendly_error(exc: Exception) -> str:
+    if isinstance(exc, groq.AuthenticationError):
+        return "Groq rejected the API key. Update it in settings."
+    if isinstance(exc, groq.PermissionDeniedError):
+        return "Groq denied access for this key or model."
+    if isinstance(exc, groq.RateLimitError):
+        wait = None
+        try:
+            wait = exc.response.headers.get("retry-after")
+        except Exception:
+            pass
+        return f"Groq rate limit reached. Try again in {wait} s." if wait else \
+            "Groq rate limit reached. Wait a minute and try again."
+    if isinstance(exc, groq.APITimeoutError):
+        return "Groq took too long to answer. Try again."
+    if isinstance(exc, groq.APIConnectionError):
+        return "Can't reach Groq. Check your internet connection."
+    if isinstance(exc, groq.APIStatusError):
+        if exc.status_code == 413:
+            return "Recording is too large for Groq (25 MB max)."
+        if exc.status_code >= 500:
+            return "Groq is having problems right now. Try again soon."
+        return f"Groq error {exc.status_code}."
+    return "Transcription failed. See floice.log for details."
+
+
+# ---------------------------------------------------------------- client
+
+class Transcriber:
+    def __init__(self, cfg: dict, api_key: str):
+        self.cfg = cfg
+        self.client = groq.Groq(
+            api_key=api_key,
+            timeout=float(cfg.get("request_timeout") or 30),
+            max_retries=1,
+        )
+        self.prompt = build_prompt(cfg.get("prompt_style", ""), cfg.get("vocabulary", []))
+
+    def transcribe(self, wav: bytes) -> str:
+        params = dict(
+            model=self.cfg.get("model") or "whisper-large-v3-turbo",
+            file=("audio.wav", wav),
+            temperature=0.0,
+            response_format="json",
+        )
+        if self.prompt:
+            params["prompt"] = self.prompt
+        if self.cfg.get("language"):
+            params["language"] = self.cfg["language"]
+        try:
+            result = self.client.audio.transcriptions.create(**params)
+        except Exception as exc:
+            log.exception("Transcription request failed")
+            raise TranscribeError(friendly_error(exc)) from exc
+        return (result.text or "").strip()
+
+    def romanize(self, text: str) -> str:
+        """Transliterate Devanagari words to romanized Hinglish. Returns the input on any failure."""
+        try:
+            resp = self.client.chat.completions.create(
+                model=self.cfg.get("romanize_model") or "openai/gpt-oss-20b",
+                messages=[
+                    {"role": "system", "content": ROMANIZE_INSTRUCTION},
+                    {"role": "user", "content": text},
+                ],
+                temperature=0,
+                reasoning_effort="low",
+                include_reasoning=False,
+                max_completion_tokens=4096,
+            )
+            out = (resp.choices[0].message.content or "").strip()
+        except Exception:
+            log.exception("Romanization failed, keeping the raw transcript")
+            return text
+        # Guard against the model answering or summarising instead of transliterating.
+        if not out or not (0.5 * len(text) <= len(out) <= 2.5 * len(text) + 20):
+            log.warning("Romanization output looked wrong, keeping the raw transcript")
+            return text
+        return out
+
+    def process(self, wav: bytes) -> str:
+        """Full pipeline: transcribe, romanize if needed, clean up."""
+        text = self.transcribe(wav)
+        log.info("Raw transcript: %r", text)
+        if text and self.cfg.get("romanize_devanagari", True) and DEVANAGARI.search(text):
+            text = self.romanize(text)
+            log.info("Romanized: %r", text)
+        return postprocess(text, self.cfg.get("replacements"), self.cfg.get("strip_stop_phrase", True))
+
+
+def validate_key(api_key: str, timeout: float = 15) -> tuple[bool, str]:
+    """Cheap check (lists models). Returns (ok, message)."""
+    try:
+        groq.Groq(api_key=api_key, timeout=timeout, max_retries=0).models.list()
+        return True, "OK"
+    except Exception as exc:
+        log.warning("Key validation failed: %s", exc)
+        return False, friendly_error(exc)
