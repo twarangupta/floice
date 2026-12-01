@@ -389,7 +389,7 @@ def setup_logging(console: bool) -> None:
 
 # ---------------------------------------------------------------- startup helpers
 
-HAS_CONSOLE = sys.stdout is not None  # False when started with pythonw (run.bat)
+HAS_CONSOLE = sys.stdout is not None  # False when started with pythonw (scripts/run.bat)
 _instance_mutex = None
 
 

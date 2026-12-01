@@ -1,6 +1,6 @@
 """Floice proof of concept: compare Groq Whisper settings on the same audio.
 
-Usage (from the project folder, after setup.bat):
+Usage (from the project folder, after scripts/setup.bat):
     .venv\\Scripts\\python tools\\poc.py                 record from the mic until Enter
     .venv\\Scripts\\python tools\\poc.py --file x.wav    reuse an existing recording
 
@@ -146,7 +146,7 @@ def main() -> None:
     try:
         from groq import Groq
     except ImportError:
-        sys.exit("The groq package is missing. Run setup.bat first.")
+        sys.exit("The groq package is missing. Run scripts/setup.bat first.")
 
     api_key = get_api_key()
 

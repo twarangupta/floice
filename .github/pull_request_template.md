@@ -5,7 +5,7 @@
 ## How I tested it
 
 - [ ] `python -m pytest -q` passes
-- [ ] Tried it with `run_debug.bat` (if it touches the mic, shortcut, paste or UI)
+- [ ] Tried it with `scripts\run_debug.bat` (if it touches the mic, shortcut, paste or UI)
 
 ## Checklist
 

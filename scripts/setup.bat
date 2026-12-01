@@ -1,7 +1,7 @@
 @echo off
 rem Creates .venv with Python 3.11 or newer and installs the requirements.
 setlocal enabledelayedexpansion
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 set "PY="
 set "CHECK=import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
@@ -39,7 +39,7 @@ if not defined PY (
 
 if not defined PY (
     echo Could not find Python 3.11 or newer.
-    echo Install it from https://www.python.org/downloads/ and run setup.bat again.
+    echo Install it from https://www.python.org/downloads/ and run scripts\setup.bat again.
     pause
     exit /b 1
 )

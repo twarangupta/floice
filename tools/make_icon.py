@@ -1,4 +1,4 @@
-"""Write the app icon (build\\floice.ico) used by build.bat."""
+"""Write the app icon (build\\floice.ico) used by the build scripts."""
 
 import sys
 from pathlib import Path

@@ -57,8 +57,8 @@ jobs:
       - name: Build app (folder for the installer, single file for portable)
         run: |
           python tools/make_icon.py build/floice.ico
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk run.pyw
-          python -m PyInstaller --noconfirm --onefile --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk run.pyw
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --paths . scripts/run.pyw
+          python -m PyInstaller --noconfirm --onefile --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --paths . scripts/run.pyw
 
       - name: Self-test the built app
         shell: bash
