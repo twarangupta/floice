@@ -54,17 +54,25 @@ The free plan is plenty for personal use: about 2,000 dictations per day and 20 
 
 ## Install
 
-You need Windows 10 or 11 and a microphone. There are two ways to install.
+You need Windows 10 or 11 and a microphone. Floice is free and needs no admin rights.
 
-### Option 1: download Floice.exe (easiest)
+### Option 1: installer (recommended)
 
-1. Download Floice.exe from the Releases page of this project on GitHub.
-2. Put it anywhere you like, for example in a Floice folder in Documents.
-3. Double-click it.
+1. Download FloiceSetup.exe from the Releases page of this project on GitHub.
+2. Double-click it and follow the steps. You can choose to start Floice with Windows and to add a desktop shortcut.
+3. Floice starts when the installer finishes. Later you can open it from the Start menu.
 
-Windows may show a blue box saying "Windows protected your PC". This happens because Floice is a free app that is not signed with a paid certificate. Click "More info", then "Run anyway". You only need to do this once.
+To uninstall, go to Windows Settings, Apps, Installed apps, find Floice and click Uninstall. Your settings and history in %APPDATA%\Floice are kept, so a reinstall picks them up. Delete that folder too if you want everything gone.
 
-### Option 2: run from the source code
+### Option 2: portable Floice.exe
+
+If you prefer not to install anything, download Floice.exe from the Releases page, put it anywhere (for example a Floice folder in Documents) and double-click it. It starts a little slower than the installed version.
+
+### "Windows protected your PC"
+
+Windows may show this blue box the first time you run the installer or Floice.exe. It appears because Floice is a free app that is not signed with a paid certificate. Click "More info", then "Run anyway". You only need to do this once.
+
+### Option 3: run from the source code
 
 1. Install Python 3.11 or newer from https://www.python.org/downloads/ (tick "Add python.exe to PATH" during install).
 2. Download this project (green "Code" button, then "Download ZIP") and unzip it, or clone it with git.
@@ -216,11 +224,17 @@ Run without a console (what run.bat does):
 
     .venv\Scripts\pythonw run.pyw
 
-Build Floice.exe (needs setup.bat first):
+Build the portable Floice.exe (needs setup.bat first):
 
     build.bat
 
-The result is dist\Floice.exe. To check that a build works, run it with a self-test that writes a report:
+The result is dist\Floice.exe.
+
+Build the installer (also needs Inno Setup 6, free: winget install JRSoftware.InnoSetup):
+
+    build_installer.bat
+
+The result is dist\FloiceSetup-<version>.exe. The installer script is installerloice.iss. To check that a build works, run it with a self-test that writes a report:
 
     dist\Floice.exe --selftest selftest.json
 
