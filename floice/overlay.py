@@ -104,20 +104,16 @@ def work_area_at_cursor() -> tuple[int, int, int, int]:
 
 # ---------------------------------------------------------------- look
 
-KEY = (1, 2, 3)  # transparent colour around the shapes
-KEY_HEX = "#010203"
-COL = {
-    "bg": (16, 16, 20),
-    "border": (46, 46, 54),
-    "text": (245, 245, 247),
-    "soft": (212, 212, 218),
-    "muted": (146, 146, 158),
-    "red": (244, 63, 94),
-    "green": (16, 185, 129),
-    "amber": (251, 191, 36),
-    "hover": (44, 44, 52),
-    "badge": (40, 40, 48),
-}
+from . import theme  # noqa: E402
+
+WHITE = (255, 255, 255)  # glyphs on coloured badges, the same in both themes
+COL: dict = dict(theme.OVERLAY["dark"])  # current palette, replaced by Overlay.set_theme
+
+
+def _hex(rgb) -> str:
+    return "#%02x%02x%02x" % tuple(rgb[:3])
+
+
 SS = 3        # supersampling factor
 BARS = 18
 ALPHA = 0.97  # window opacity
@@ -188,7 +184,7 @@ class Frame:
 
     def image(self) -> Image.Image:
         small = self.big.reduce(SS)
-        out = Image.new("RGB", (self.w, self.h), KEY)
+        out = Image.new("RGB", (self.w, self.h), COL["key"])
         out.paste(small, (0, 0), small)
         d = ImageDraw.Draw(out)
         for xy, text, font, fill, anchor in self._texts:
@@ -208,11 +204,11 @@ class Overlay:
 
         root.withdraw()
         root.overrideredirect(True)
-        root.configure(bg=KEY_HEX)
+        root.configure(bg=_hex(COL["key"]))
         root.attributes("-topmost", True)
-        root.attributes("-transparentcolor", KEY_HEX)
+        root.attributes("-transparentcolor", _hex(COL["key"]))
         root.attributes("-alpha", 0.0)
-        self.canvas = tk.Canvas(root, bg=KEY_HEX, highlightthickness=0, bd=0)
+        self.canvas = tk.Canvas(root, bg=_hex(COL["key"]), highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self._img_item = self.canvas.create_image(0, 0, anchor="nw")
         self._photo = None
@@ -262,6 +258,16 @@ class Overlay:
         self.canvas.bind("<Enter>", self._on_enter)
         self.canvas.bind("<Leave>", self._on_leave)
         self.canvas.bind("<ButtonRelease-1>", self._on_click)
+
+    def set_theme(self, mode: str | None) -> None:
+        """Switch the pill between dark and light ('dark', 'light' or 'system')."""
+        COL.clear()
+        COL.update(theme.OVERLAY[theme.resolve(mode)])
+        key = _hex(COL["key"])
+        self.root.configure(bg=key)
+        self.root.attributes("-transparentcolor", key)
+        self.canvas.config(bg=key)
+        self._dirty = True
 
     # ------------------------------------------------------------ helpers
 
@@ -383,7 +389,7 @@ class Overlay:
         glow = br + S(2) + self._level * S(5.5)
         f.circle(bx, cy, glow, COL["red"], alpha=int(45 + 60 * self._level))
         f.circle(bx, cy, br, COL["red"])
-        self._mic(f, bx, cy, br / 13, COL["text"])
+        self._mic(f, bx, cy, br / 13, WHITE)
         # voice bars
         x, step, bw = S(46), S(5), S(2.8)
         for i in range(BARS):
@@ -391,7 +397,7 @@ class Overlay:
             wobble = 0.5 + 0.5 * math.sin(t * 9.0 + i * 1.25) * math.sin(t * 3.3 + i * 0.6)
             amp = self._level * (0.3 + 0.7 * wobble) * (0.4 + 0.6 * centre)
             half = max(bw / 2, amp * S(12))
-            f.rounded(x - bw / 2, cy - half, x + bw / 2, cy + half, bw / 2, COL["text"],
+            f.rounded(x - bw / 2, cy - half, x + bw / 2, cy + half, bw / 2, COL["bar"],
                       alpha=int(120 + 135 * min(1.0, amp * 1.6)))
             x += step
         secs = int(self._elapsed)
@@ -437,7 +443,7 @@ class Overlay:
         bx, by, br = S(25), S(23), S(11)
         f.circle(bx, by, br, COL["green"])
         f.line([(bx - S(4.5), by + S(0.3)), (bx - S(1.3), by + S(3.5)), (bx + S(4.8), by - S(3.4))],
-               COL["text"], S(2))
+               WHITE, S(2))
         title = self._data["title"]
         f.text(S(46), by, title, self.f_bold, COL["text"])
         f.text(S(46) + self.f_bold.getlength(title) + S(8), by, self._data["sub"], self.f_main, COL["muted"])
@@ -474,8 +480,8 @@ class Overlay:
         self._panel(f, radius=S(18))
         bx, by, br = S(25), S(23), S(11)
         f.circle(bx, by, br, COL["red"])
-        f.rounded(bx - S(1.1), by - S(6), bx + S(1.1), by + S(1.5), S(1.1), COL["text"])
-        f.circle(bx, by + S(4.6), S(1.3), COL["text"])
+        f.rounded(bx - S(1.1), by - S(6), bx + S(1.1), by + S(1.5), S(1.1), WHITE)
+        f.circle(bx, by + S(4.6), S(1.3), WHITE)
         y = by
         for line in self._data["lines"]:
             f.text(S(46), y, line, self.f_main, COL["text"])
@@ -483,7 +489,7 @@ class Overlay:
         if self._data["retry"]:
             hot = self._hover == "retry"
             label = "Try again"
-            f.text(S(46), y, label, self.f_bold, COL["text"] if hot else COL["amber"])
+            f.text(S(46), y, label, self.f_bold, COL["text"] if hot else COL["blue"])
             lw = self.f_bold.getlength(label)
             if hot:
                 f.line([(S(46), y + S(9)), (S(46) + lw, y + S(9))], COL["text"], S(1))
@@ -520,7 +526,7 @@ class Overlay:
             p = ((t * 0.8) + k * 0.5) % 1.0
             f.ring(bx, cy, br + p * S(14), COL["red"], S(2), alpha=int(150 * (1 - p)))
         f.circle(bx, cy, br, COL["red"])
-        self._mic(f, bx, cy, br / 13, COL["text"])
+        self._mic(f, bx, cy, br / 13, WHITE)
         f.text(S(80), cy - S(10), "Floice is running", self.f_big, COL["text"])
         f.text(S(80), cy + S(12), self._data["sub"], self.f_main, COL["muted"])
 

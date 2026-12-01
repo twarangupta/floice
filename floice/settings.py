@@ -10,7 +10,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
-from . import config, startup
+from . import config, startup, theme
 from .hotkey import HotkeyError, parse_hotkey
 
 log = logging.getLogger(__name__)
@@ -38,9 +38,7 @@ KEYSYM_NAMES = {
     "apostrophe": "'",
 }
 
-BG = "#1c1c1c"
-CARD = "#2b2b2b"
-MUTED = "#a0a0a0"
+APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", "Match Windows")]
 
 
 def pretty(hotkey: str) -> str:
@@ -63,15 +61,6 @@ def input_devices() -> list[str]:
         return []
 
 
-def dark_title_bar(win: tk.Toplevel) -> None:
-    try:
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
-        value = ctypes.c_int(1)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
-    except Exception:
-        pass
-
-
 class SettingsWindow:
     """`runtime` provides: cfg, apply_settings(new_cfg) -> error or None,
     pause_hotkey(), resume_hotkey()."""
@@ -92,16 +81,13 @@ class SettingsWindow:
         self._capturing = False
         self._held_mods: set[str] = set()
 
-        try:
-            import sv_ttk
-            if ttk.Style(root).theme_use() not in ("sun-valley-dark",):
-                sv_ttk.set_theme("dark", root)
-        except Exception:
-            log.exception("Could not load the Sun Valley theme, using the default look")
+        self.look = theme.resolve(self.cfg.get("theme", "dark"))
+        self.pal = theme.WINDOW[self.look]
+        self._set_ttk_theme(self.look)
 
         win = self.win = tk.Toplevel(root)
         win.title("Floice Settings")
-        win.configure(bg=BG)
+        win.configure(bg=self.pal["bg"])
         win.resizable(False, False)
         win.protocol("WM_DELETE_WINDOW", self.close)
         self._icon = None
@@ -113,13 +99,7 @@ class SettingsWindow:
         except Exception:
             pass
 
-        style = ttk.Style(win)
-        style.configure("Title.TLabel", font=("Segoe UI Semibold", 16))
-        style.configure("Section.TLabel", font=("Segoe UI Semibold", 11))
-        style.configure("Muted.TLabel", foreground=MUTED, font=("Segoe UI", 9))
-        style.configure("Keycap.TLabel", font=("Segoe UI Semibold", 12), padding=(14, 8),
-                        background=CARD, foreground="#ffffff")
-        style.configure("Status.TLabel", foreground=MUTED)
+        self._style_labels()
 
         outer = ttk.Frame(win, padding=(22, 18, 22, 16))
         outer.pack(fill="both", expand=True)
@@ -143,12 +123,45 @@ class SettingsWindow:
         win.bind("<KeyPress>", self._on_key_press)
         win.bind("<KeyRelease>", self._on_key_release)
         win.update_idletasks()
-        dark_title_bar(win)
+        theme.title_bar(ctypes.windll.user32.GetParent(win.winfo_id()), self.look == "dark")
         w, h = win.winfo_reqwidth(), win.winfo_reqheight()
         x = (win.winfo_screenwidth() - w) // 2
         y = max(20, (win.winfo_screenheight() - h) // 3)
         win.geometry(f"+{x}+{y}")
         self.bring_to_front()
+
+    # ------------------------------------------------------------ look
+
+    def _set_ttk_theme(self, look: str) -> None:
+        try:
+            import sv_ttk
+            if ttk.Style(self.root).theme_use() != f"sun-valley-{look}":
+                sv_ttk.set_theme(look, self.root)
+        except Exception:
+            log.exception("Could not load the Sun Valley theme, using the default look")
+
+    def _style_labels(self) -> None:
+        style = ttk.Style(self.root)
+        style.configure("Title.TLabel", font=("Segoe UI Semibold", 16))
+        style.configure("Section.TLabel", font=("Segoe UI Semibold", 11))
+        style.configure("Muted.TLabel", foreground=self.pal["muted"], font=("Segoe UI", 9))
+        style.configure("Keycap.TLabel", font=("Segoe UI Semibold", 12), padding=(14, 8),
+                        background=self.pal["card"], foreground=self.pal["text"])
+        style.configure("Status.TLabel", foreground=self.pal["muted"])
+
+    def _apply_look(self, look: str) -> None:
+        """Repaint this window in dark or light."""
+        self.look = look
+        self.pal = theme.WINDOW[look]
+        self._set_ttk_theme(look)
+        self._style_labels()
+        self.win.configure(bg=self.pal["bg"])
+        self.vocab.config(bg=self.pal["card"], fg=self.pal["text"], insertbackground=self.pal["text"],
+                          highlightbackground=self.pal["field_border"], highlightcolor=self.pal["focus"])
+        theme.title_bar(ctypes.windll.user32.GetParent(self.win.winfo_id()), look == "dark")
+
+    def _preview_appearance(self) -> None:
+        self._apply_look(theme.resolve(self.appearance.get()))
 
     def bring_to_front(self) -> None:
         # Windows does not let background apps steal the foreground, so go on top briefly.
@@ -193,6 +206,14 @@ class SettingsWindow:
         for value, label in MODES:
             ttk.Radiobutton(tab, text=label, value=value, variable=self.mode).pack(anchor="w", pady=3)
 
+        self._section(tab, "Appearance")
+        self.appearance = tk.StringVar(value=self.cfg.get("theme", "dark"))
+        row = ttk.Frame(tab)
+        row.pack(anchor="w")
+        for value, label in APPEARANCE:
+            ttk.Radiobutton(row, text=label, value=value, variable=self.appearance,
+                            command=self._preview_appearance).pack(side="left", padx=(0, 18))
+
         self._section(tab, "General")
         self.auto_paste = self._switch(tab, "Paste automatically (Floice presses Ctrl+V for you)",
                                        self.cfg.get("auto_paste", True))
@@ -236,10 +257,10 @@ class SettingsWindow:
         self._section(tab, "Your words")
         ttk.Label(tab, text="Names and terms Floice should spell correctly, separated by commas.",
                   style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
-        self.vocab = tk.Text(tab, height=4, width=52, wrap="word", bg=CARD, fg="#ffffff",
-                             insertbackground="#ffffff", relief="flat", font=("Segoe UI", 10),
-                             padx=8, pady=6, highlightthickness=1, highlightbackground="#3a3a3a",
-                             highlightcolor="#60cdff")
+        self.vocab = tk.Text(tab, height=4, width=52, wrap="word", bg=self.pal["card"], fg=self.pal["text"],
+                             insertbackground=self.pal["text"], relief="flat", font=("Segoe UI", 10),
+                             padx=8, pady=6, highlightthickness=1, highlightbackground=self.pal["field_border"],
+                             highlightcolor=self.pal["focus"])
         self.vocab.insert("1.0", ", ".join(self.cfg.get("vocabulary") or []))
         self.vocab.pack(anchor="w", fill="x")
 
@@ -353,6 +374,7 @@ class SettingsWindow:
         new["hotkey"] = self.hotkey
         new["trigger_mode"] = self.mode.get()
         new["sounds"] = bool(self.sounds.get())
+        new["theme"] = self.appearance.get()
         new["auto_paste"] = bool(self.auto_paste.get())
         try:
             new["preview_seconds"] = max(2, min(15, int(float(self.preview.get()))))
@@ -398,6 +420,8 @@ class SettingsWindow:
     def close(self, saved: bool = False) -> None:
         if self._capturing:
             self._end_capture(None)
+        if not saved:  # undo a previewed look
+            self._set_ttk_theme(theme.resolve(self.runtime.cfg.get("theme", "dark")))
         SettingsWindow._open = None
         self.win.destroy()
         if saved:

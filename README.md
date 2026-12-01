@@ -91,7 +91,7 @@ Only one copy of Floice runs at a time. If you start it again while it is runnin
 
 Right-click the mic icon near the clock and choose Settings (or double-click the icon). The settings window has three tabs:
 
-- General: your shortcut (click Change and press the new keys), how the shortcut works, paste automatically, sounds, Start with Windows, and how long the preview stays.
+- General: your shortcut (click Change and press the new keys), how the shortcut works, appearance (dark, light or match Windows), paste automatically, sounds, Start with Windows, and how long the preview stays.
 - Speech: which microphone to use, language (English, or Hinglish with auto detect), fast or most accurate model, filler word and pause clean up, and your own words that Floice should spell correctly.
 - Account: your Groq API key, and buttons to open your history and the config file.
 
@@ -111,6 +111,7 @@ All options are listed in the file the first time Floice runs:
 | trigger_mode | "toggle" (press to start and stop), "hold" (hold while you talk) or "both" | both |
 | hold_threshold_seconds | In "both" mode, how long a press must be to count as a hold | 0.5 |
 | auto_paste | Paste the text for you (presses Ctrl+V in the active window). The text is still copied too | true |
+| theme | Look of the pill, settings and tray menu: "dark", "light" or "system" (match Windows) | dark |
 | sounds | Chimes when recording starts, stops and on errors | true |
 | preview_seconds | How long the preview stays on screen | 4 |
 | api_key | Your Groq key. The GROQ_API_KEY environment variable is used instead if it is set | empty |
