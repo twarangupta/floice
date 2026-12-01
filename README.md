@@ -33,7 +33,7 @@ No install wanted? Use the [portable version](https://github.com/twarangupta/flo
 Needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 
 1. Open the file you downloaded and drag Floice into Applications.
-2. Go to Applications, right-click Floice, choose Open, then Open again. You only do this the first time. If there is no Open button: System Settings, Privacy & Security, scroll down, "Open Anyway".
+2. Open Floice from Applications. macOS says "Floice" Not Opened, because Floice is not signed with a paid Apple account. Click Done, then open System Settings, Privacy & Security, scroll down and click "Open Anyway" next to Floice. Enter your Mac password and click Open Anyway again. You only do this the first time.
 3. When asked, allow Accessibility: System Settings, Privacy & Security, Accessibility, turn on Floice. Then quit Floice from the mic icon in the menu bar and open it again.
 4. Floice asks for a Groq key. Get one free at https://console.groq.com/keys and paste it in. Allow the microphone the first time you speak.
 
