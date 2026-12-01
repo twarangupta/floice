@@ -209,6 +209,9 @@ class Overlay:
             return  # nothing changed; moving a window every frame makes it flicker
         self._placed = (x, y, w, h)
         self.canvas.config(width=w, height=h)
+        if hasattr(self.window, "set_radius") and self._size[0]:
+            # Round the window itself (macOS), scaled like the image during animations.
+            self.window.set_radius(getattr(self, "_radius", h / 2) * w / self._size[0])
         self.window.place(x, y, w, h)
 
     def _render(self, scale: float = 1.0) -> Image.Image:
@@ -252,6 +255,7 @@ class Overlay:
 
     def _panel(self, f: Frame, radius: float | None = None) -> None:
         r = f.h / 2 if radius is None else radius
+        self._radius = r
         f.rounded(0, 0, f.w - 1, f.h - 1, r, COL["border"])
         f.rounded(1, 1, f.w - 2, f.h - 2, max(0, r - 1), COL["bg"])
 

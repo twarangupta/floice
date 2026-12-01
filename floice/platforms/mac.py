@@ -294,7 +294,13 @@ class OverlayWindow:
         # the build's screenshots. Default: a borderless window (no title bar, never
         # takes the keyboard) with real transparency.
         style = os.environ.get("FLOICE_OVERLAY", "borderless")
-        transparent = os.environ.get("FLOICE_OVERLAY_TRANSPARENT", "1") == "1"
+        # Tk's -transparent mode draws nothing inside the window (checked in the build
+        # screenshots), so the pill uses a solid background and macOS rounds the corners.
+        transparent = os.environ.get("FLOICE_OVERLAY_TRANSPARENT", "0") == "1"
+        self._round = os.environ.get("FLOICE_OVERLAY_ROUND", "1") == "1"
+        self._radius = 0.0
+        self._nswindow = None
+        root.title("Floice overlay")
         self._use_alpha = os.environ.get("FLOICE_OVERLAY_ALPHA", "1") == "1"
         self._logged = False
         styled = style == "plain"
@@ -323,6 +329,43 @@ class OverlayWindow:
             root.configure(bg=key)
         self.set_alpha(0.0)
         log.info("Overlay window: style=%s transparent=%s alpha=%s", style, self.rgba, self._use_alpha)
+
+    def _find_nswindow(self):
+        if self._nswindow is None:
+            try:
+                from AppKit import NSApplication
+                for w in NSApplication.sharedApplication().windows():
+                    if w.title() == "Floice overlay":
+                        self._nswindow = w
+                        break
+            except Exception:
+                log.debug("Could not find the overlay NSWindow", exc_info=True)
+        return self._nswindow
+
+    def set_radius(self, radius: float) -> None:
+        self._radius = radius
+        self._apply_radius()
+
+    def _apply_radius(self) -> None:
+        if not self._round or not self._shown:
+            return
+        w = self._find_nswindow()
+        if w is None:
+            return
+        try:
+            from AppKit import NSColor
+            w.setOpaque_(False)
+            w.setBackgroundColor_(NSColor.clearColor())
+            w.setHasShadow_(False)
+            view = w.contentView()
+            view.setWantsLayer_(True)
+            layer = view.layer()
+            if abs(layer.cornerRadius() - self._radius) > 0.5:
+                layer.setCornerRadius_(self._radius)
+            layer.setMasksToBounds_(True)
+        except Exception:
+            log.debug("Could not round the overlay", exc_info=True)
+            self._round = False
 
     def set_alpha(self, a: float) -> None:
         if self._use_alpha:
@@ -364,6 +407,7 @@ class OverlayWindow:
             self.root.attributes("-topmost", True)
             self.root.geometry(f"{w}x{h}+{x}+{y}")  # again: a withdrawn window may forget it
             self._shown = True
+            self._apply_radius()
             if not self._logged:
                 self._logged = True
                 self.root.after(400, self._log_state)
