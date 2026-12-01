@@ -284,9 +284,12 @@ class OverlayWindow:
 
     def __init__(self, root, key: str):
         import tkinter as tk
-        self.root = root
-        self._shown = False
+        # A fresh Toplevel, styled before it is ever shown. macOS ignores style changes
+        # on a window that already exists (the Tk root does by now).
+        root = tk.Toplevel(root)
         root.withdraw()
+        self.root = self.widget = root
+        self._shown = False
         # FLOICE_OVERLAY and FLOICE_OVERLAY_TRANSPARENT are only for trying variants in
         # the build's screenshots. Default: a borderless window (no title bar, never
         # takes the keyboard) with real transparency.
@@ -337,6 +340,7 @@ class OverlayWindow:
         if not self._shown:
             self.root.deiconify()
             self.root.attributes("-topmost", True)
+            self.root.geometry(f"{w}x{h}+{x}+{y}")  # again: a withdrawn window may forget it
             self._shown = True
             # Showing a window can make Floice the active app. Hand the keyboard
             # back to the app the user is typing in.

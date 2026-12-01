@@ -119,7 +119,9 @@ class Overlay:
         self.s = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
         self.window = system.OverlayWindow(root, _hex(COL["key"]))
-        self.canvas = tk.Canvas(root, bg=self.window.background(_hex(COL["key"])), highlightthickness=0, bd=0)
+        # The window the pill is drawn in: the Tk root on Windows, its own Toplevel on a Mac.
+        self.win = getattr(self.window, "widget", root)
+        self.canvas = tk.Canvas(self.win, bg=self.window.background(_hex(COL["key"])), highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self._img_item = self.canvas.create_image(0, 0, anchor="nw")
         self._photo = None
@@ -178,7 +180,7 @@ class Overlay:
     def _set_alpha(self, a: float) -> None:
         a = max(0.0, min(ALPHA, a))
         if abs(a - self._alpha) > 0.004:
-            self.root.attributes("-alpha", a)
+            self.win.attributes("-alpha", a)
             self._alpha = a
 
     def _start(self, mode: str, w: float, h: float, draw, animated: bool, hide_after: float = 0.0) -> None:
