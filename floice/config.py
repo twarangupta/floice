@@ -23,12 +23,13 @@ DEFAULTS: dict = {
     "api_key": "",
     # whisper-large-v3-turbo (fast, default) or whisper-large-v3 (slower, sometimes more accurate).
     "model": "whisper-large-v3-turbo",
-    # Empty means auto detect. Use "en" or "hi" to force a language.
-    "language": "",
-    # Example sentence that shows Whisper the writing style you want (romanized Hinglish).
+    # "en" for English only. Empty means auto detect (needed for Hinglish), "hi" forces Hindi.
+    "language": "en",
+    # Example sentence that shows Whisper the writing style you want.
+    # For Hinglish, use something like: "Haan, toh is React component mein useEffect add karna hai."
     "prompt_style": (
-        "Haan, toh main keh raha tha ki is React component mein useEffect hook add karna hai, "
-        "aur PostgreSQL query ko optimize karna padega. API response JSON mein aana chahiye."
+        "So I was saying we should add a useEffect hook to this React component, "
+        "and optimize the PostgreSQL query. The API response should come back as JSON."
     ),
     # Words Whisper should spell correctly. Trimmed automatically to fit Whisper's prompt limit.
     "vocabulary": [
