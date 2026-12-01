@@ -9,7 +9,7 @@ from pathlib import Path
 import pystray
 from PIL import Image, ImageDraw
 
-from . import config
+from . import config, startup
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +61,8 @@ class Tray:
             pystray.MenuItem("Recent", pystray.Menu(self._recent_items)),
             pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
             pystray.MenuItem("Open settings", lambda icon, item: open_in_notepad(config.CONFIG_PATH)),
+            pystray.MenuItem("Start with Windows", self._toggle_startup,
+                             checked=lambda item: startup.is_enabled()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda icon, item: self.controller.post("quit")),
         )
@@ -73,11 +75,16 @@ class Tray:
         for text in recent:
             yield pystray.MenuItem(short_label(text), self._copy_action(text))
 
+    def _toggle_startup(self, icon, item) -> None:
+        startup.set_enabled(not startup.is_enabled())
+        self.refresh()
+
     def _copy_action(self, text: str):
         return lambda icon, item: self.controller.post("copy_recent", text)
 
     # ---- called from the main thread
     def start(self) -> None:
+        startup.refresh()
         self.icon.run_detached()
 
     def refresh(self) -> None:

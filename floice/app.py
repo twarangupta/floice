@@ -453,7 +453,53 @@ def ask_api_key(root, cfg: dict) -> str | None:
     return result["key"]
 
 
+def selftest(out_path: str) -> None:
+    """Used to check a build: import and touch every dependency, write the results to a file."""
+    import json
+    results: dict = {}
+
+    def check(name, fn):
+        try:
+            results[name] = fn() or "ok"
+        except Exception as exc:  # report, do not crash
+            results[name] = f"FAILED: {exc!r}"
+
+    def audio():
+        import sounddevice as sd
+        dev = sd.query_devices(kind="input")["name"]
+        rec = Recorder()
+        rec.start()
+        time.sleep(0.3)
+        rec.stop()
+        return f"ok ({dev})"
+
+    def tk_check():
+        import tkinter as tk
+        r = tk.Tk()
+        r.withdraw()
+        r.destroy()
+
+    def tray_backend():
+        import pystray
+        return pystray.Icon.__module__
+
+    check("groq", lambda: __import__("groq").__version__)
+    check("audio", audio)
+    check("tkinter", tk_check)
+    check("pystray", tray_backend)
+    check("pillow", lambda: __import__("floice.tray", fromlist=["make_icon"]).make_icon().size and "ok")
+    check("pyperclip", lambda: type(clipboard_read()).__name__)
+    check("sounds", lambda: Sounds(True).enabled and "ok")
+    check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
+    results["frozen"] = bool(getattr(sys, "frozen", False))
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+
+
 def main() -> None:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--selftest":
+        selftest(sys.argv[2])
+        return
     setup_logging(console=HAS_CONSOLE)
     if already_running():
         show_message("Floice", "Floice is already running. Look for the mic icon near the clock.")
