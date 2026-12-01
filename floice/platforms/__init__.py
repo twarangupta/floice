@@ -34,7 +34,7 @@ MATCH_SYSTEM_LABEL = "Match macOS" if IS_MAC else "Match Windows"
 DEFAULT_MIC_LABEL = "System default" if IS_MAC else "Windows default"
 THIS_COMPUTER = "this Mac" if IS_MAC else "this PC"
 TRAY_PLACE = "in the menu bar at the top of the screen" if IS_MAC else "near the clock"
-SETTINGS_HOW = ("click the mic icon in the menu bar" if IS_MAC
+SETTINGS_HOW = ("click the mic icon in the menu bar, or open Floice again from Applications" if IS_MAC
                 else "right-click the mic icon near the clock")
 MIC_PRIVACY = ("System Settings > Privacy & Security > Microphone" if IS_MAC
                else "Windows Settings > Privacy > Microphone")

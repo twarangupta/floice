@@ -773,6 +773,14 @@ def main() -> None:
     tray.start()
     controller.tray = tray
     runtime.tray = tray
+    if IS_MAC:
+        # Opening Floice again (Applications, Spotlight, Dock) while it runs: show Settings.
+        # This works even when the menu bar icon is hidden, for example behind the notch.
+        def reopen(*_args):
+            log.info("Floice opened again, showing Settings")
+            controller.post("settings")
+        root.createcommand("::tk::mac::ReopenApplication", reopen)
+        root.createcommand("::tk::mac::ShowPreferences", reopen)
     overlay.show_startup(cfg["hotkey"])
     if runtime.hotkey is None:
         runtime.open_settings()
