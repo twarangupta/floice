@@ -62,11 +62,17 @@ The free plan is plenty for personal use: about 2,000 dictations per day and 20 
 
 ## Start Floice
 
-Double-click run_debug.bat. A console window opens.
+Double-click run.bat. Floice starts in the background with no window. Look for the mic icon near the clock (you may need to click the small arrow to see it).
 
-The first time, Floice asks for your Groq API key. Paste it with a right-click and press Enter. Nothing shows while you paste, which is normal. Floice checks the key and saves it, so it will not ask again.
+The first time, a small window asks for your Groq API key. Paste it and click Save. Floice checks the key and saves it, so it will not ask again.
 
-When you see "Floice is running", press Ctrl+Alt+D anywhere to start dictating. To quit, use Quit in the tray icon menu, or press Ctrl+C in the console window.
+Then press Ctrl+Alt+D anywhere to start dictating.
+
+To quit, right-click the mic icon near the clock and choose Quit.
+
+Only one copy of Floice runs at a time. If you start it again while it is running, it tells you so.
+
+If something is not working, use run_debug.bat instead. It does the same thing but keeps a console window open so you can see messages and errors.
 
 
 ## Settings
@@ -175,6 +181,10 @@ Project layout:
 Run from source with a console:
 
     .venv\Scripts\python -m floice
+
+Run without a console (what run.bat does):
+
+    .venv\Scripts\pythonw run.pyw
 
 
 ## License
