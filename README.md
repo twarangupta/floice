@@ -12,11 +12,11 @@ Floice never types or pastes for you. It only copies the text. You decide where 
 ## How it works
 
 1. Click into any text box.
-2. Press Ctrl+Alt+Space and speak. You hear a short rising beep and the tray icon turns red.
-3. Press Ctrl+Alt+Space again to stop. You hear a falling beep.
+2. Press Ctrl+Alt+D and speak. You hear a short rising beep and the tray icon turns red.
+3. Press Ctrl+Alt+D again to stop. You hear a falling beep.
 4. After a second or two the text is copied. Press Ctrl+V to paste it.
 
-Hold to talk: you can also hold Ctrl+Alt+Space down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go. Holding the shortcut does not type a space into your app, because Windows keeps registered shortcuts for Floice.
+Hold to talk: you can also hold Ctrl+Alt+D down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go. Holding the shortcut does not type a space into your app, because Windows keeps registered shortcuts for Floice.
 
 Tray icon: Floice shows a microphone icon next to the clock (you may need to click the small arrow to see it). Right-click it to:
 
@@ -60,7 +60,7 @@ Double-click run_debug.bat. A console window opens.
 
 The first time, Floice asks for your Groq API key. Paste it with a right-click and press Enter. Nothing shows while you paste, which is normal. Floice checks the key and saves it, so it will not ask again.
 
-When you see "Floice is running", press Ctrl+Alt+Space anywhere to start dictating. To quit, use Quit in the tray icon menu, or press Ctrl+C in the console window.
+When you see "Floice is running", press Ctrl+Alt+D anywhere to start dictating. To quit, use Quit in the tray icon menu, or press Ctrl+C in the console window.
 
 
 ## Settings
@@ -75,7 +75,7 @@ All options are listed in the file the first time Floice runs:
 
 | Option | What it does | Default |
 |---|---|---|
-| hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+space |
+| hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+d |
 | hold_to_talk | Also allow holding the shortcut while you speak, and letting go to stop | true |
 | hold_threshold_seconds | How long a press must be to count as a hold | 0.5 |
 | sounds | Beeps when recording starts, stops and on errors | true |
@@ -134,7 +134,7 @@ Your API key is stored in plain text in config.json on your computer. Do not sha
 ## Troubleshooting
 
 "The hotkey is already used by another app"
-Another program uses Ctrl+Alt+Space. Change "hotkey" in config.json, for example to "ctrl+alt+f9", and restart Floice.
+Another program uses your shortcut (for example the Claude desktop app uses Ctrl+Alt+Space). Change "hotkey" in config.json, for example to "ctrl+alt+f9", and restart Floice.
 
 "No speech detected"
 The recording was too short or too quiet. Check that the right microphone is the Windows default, or set "input_device". In a quiet setup you can lower "voice_threshold" to around 150.
