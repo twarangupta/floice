@@ -71,9 +71,8 @@ def play_sound(path: Path) -> None:
 # ---------------------------------------------------------------- permissions
 
 ACCESSIBILITY_HELP = (
-    "Floice needs Accessibility permission for the shortcut and for pasting.\n\n"
-    "Open System Settings > Privacy & Security > Accessibility, turn on Floice, "
-    "then quit Floice and open it again."
+    "Turn on Floice in Accessibility (opened for you). "
+    "Already on? Remove it with the minus button and turn it on again."
 )
 
 
@@ -87,8 +86,32 @@ def is_trusted() -> bool:
         return True  # do not block on a failed check
 
 
+def _clear_stale_permission() -> None:
+    """After an update the Accessibility switch can still show "on" for the old copy of
+    Floice while macOS refuses the new one. Clear Floice's entry once per new version,
+    so macOS asks again and the switch really applies to this copy."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        from .. import __version__
+        app_dir = Path.home() / "Library" / "Application Support" / "Floice"
+        marker = app_dir / "permission-version.txt"
+        seen = marker.read_text(encoding="utf-8").strip() if marker.exists() else ""
+        if seen == __version__:
+            return
+        app_dir.mkdir(parents=True, exist_ok=True)
+        marker.write_text(__version__, encoding="utf-8")
+        if not is_trusted():
+            subprocess.run(["tccutil", "reset", "Accessibility", "app.floice"],
+                           capture_output=True, timeout=10)
+            log.info("Cleared the old Accessibility entry (previous version %s)", seen or "unknown")
+    except Exception:
+        log.debug("Could not clear the old Accessibility entry", exc_info=True)
+
+
 def request_permissions() -> None:
     """Ask for Accessibility permission once (macOS shows its own prompt)."""
+    _clear_stale_permission()
     try:
         from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
         if not AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}):

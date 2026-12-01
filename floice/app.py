@@ -21,7 +21,7 @@ import pyperclip
 
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
-from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, system
+from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, pretty_hotkey, system
 from .recorder import Recorder, RecorderError, Recording
 from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
@@ -860,13 +860,16 @@ def main() -> None:
     say(f"Settings file: {config.CONFIG_PATH}")
     say(f"Shortcut from settings: {cfg['hotkey']}")
     log.info("Starting with hotkey %s, settings %s", cfg["hotkey"], config.CONFIG_PATH)
+    waiting_for_permission = False
     try:
         runtime.start_hotkey(cfg["hotkey"])
     except HotkeyError as exc:
         log.error("%s", exc)
         if IS_MAC and not system.is_trusted():
+            # No blocking dialog: open the right settings page, explain in the pill,
+            # and start the shortcut as soon as the permission is on.
             system.open_accessibility_settings()
-            show_message("Floice", system.ACCESSIBILITY_HELP, error=True)
+            waiting_for_permission = True
         else:
             show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings ({SETTINGS_HOW}).",
                          error=True)
@@ -884,9 +887,29 @@ def main() -> None:
             controller.post("settings")
         root.createcommand("::tk::mac::ReopenApplication", reopen)
         root.createcommand("::tk::mac::ShowPreferences", reopen)
-    overlay.show_startup(cfg["hotkey"])
-    if runtime.hotkey is None:
-        runtime.open_settings()
+    if waiting_for_permission:
+        overlay.show_error(system.ACCESSIBILITY_HELP, can_retry=False)
+
+        def wait_for_permission(tries: int = 0) -> None:
+            if runtime.hotkey is not None:
+                return
+            if system.is_trusted():
+                try:
+                    runtime.start_hotkey(cfg["hotkey"])
+                    log.info("Accessibility is on, shortcut started")
+                    overlay.show_notice(f"Ready. Hold {pretty_hotkey(cfg['hotkey'])} to dictate")
+                    return
+                except HotkeyError as exc:
+                    log.info("Shortcut not ready yet: %s", exc)
+            elif tries % 20 == 19:  # every 30 s, remind
+                overlay.show_error(system.ACCESSIBILITY_HELP, can_retry=False)
+            root.after(1500, lambda: wait_for_permission(tries + 1))
+
+        root.after(1500, wait_for_permission)
+    else:
+        overlay.show_startup(cfg["hotkey"])
+        if runtime.hotkey is None:
+            runtime.open_settings()
     if cfg.get("check_updates", True):
         root.after(3000, runtime.check_for_update)
 
