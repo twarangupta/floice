@@ -1,4 +1,6 @@
-"""Settings window: a normal window (it takes focus) with a Windows 11 style dark theme."""
+"""Settings window, laid out like Windows 11 Settings: a sidebar on the left and simple
+rows on the right (name and a short description on the left, the control on the right).
+Uses the Sun Valley ttk theme and the Windows 11 font (Segoe UI Variable)."""
 
 from __future__ import annotations
 
@@ -7,6 +9,7 @@ import ctypes
 import logging
 import subprocess
 import tkinter as tk
+import tkinter.font as tkfont
 import webbrowser
 from tkinter import ttk
 
@@ -17,11 +20,13 @@ log = logging.getLogger(__name__)
 
 MODES = [
     ("toggle", "Press to start, press again to stop"),
-    ("hold", "Hold while you talk, let go to stop"),
-    ("both", "Both: tap to start and stop, or hold to talk"),
+    ("hold", "Hold while you talk"),
+    ("both", "Tap to toggle, or hold to talk"),
 ]
+APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", "Match Windows")]
 LANGUAGES = [("en", "English"), ("", "Hinglish or other (auto detect)")]
-MODELS = [("whisper-large-v3-turbo", "Fast (recommended)"), ("whisper-large-v3", "Most accurate (a bit slower)")]
+MODELS = [("whisper-large-v3-turbo", "Fast (recommended)"), ("whisper-large-v3", "Most accurate")]
+PREVIEW = [2, 3, 4, 5, 6, 8, 10]
 DEFAULT_MIC = "Windows default"
 
 MOD_KEYS = {
@@ -37,12 +42,11 @@ KEYSYM_NAMES = {
     "slash": "/", "grave": "`", "bracketleft": "[", "backslash": "\\", "bracketright": "]",
     "apostrophe": "'",
 }
-
-APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", "Match Windows")]
+PAGES = [("general", "General"), ("speech", "Speech"), ("account", "Account")]
 
 
 def pretty(hotkey: str) -> str:
-    return "  +  ".join(p.capitalize() if len(p) > 1 else p.upper() for p in hotkey.split("+"))
+    return " + ".join(p.capitalize() if len(p) > 1 else p.upper() for p in hotkey.split("+"))
 
 
 def input_devices() -> list[str]:
@@ -61,9 +65,14 @@ def input_devices() -> list[str]:
         return []
 
 
+def _family(root, *names: str) -> str:
+    available = set(tkfont.families(root))
+    return next((n for n in names if n in available), "Segoe UI")
+
+
 class SettingsWindow:
-    """`runtime` provides: cfg, apply_settings(new_cfg) -> error or None,
-    pause_hotkey(), resume_hotkey()."""
+    """`runtime` provides: cfg, apply_settings(new_cfg, autostart) -> error or None,
+    pause_hotkey(), resume_hotkey(), on_settings_saved()."""
 
     _open: "SettingsWindow | None" = None
 
@@ -80,10 +89,23 @@ class SettingsWindow:
         self.cfg = copy.deepcopy(runtime.cfg)
         self._capturing = False
         self._held_mods: set[str] = set()
+        self._themed: list[tuple[tk.Label, str]] = []
 
         self.look = theme.resolve(self.cfg.get("theme", "dark"))
         self.pal = theme.WINDOW[self.look]
         self._set_ttk_theme(self.look)
+
+        # One font family everywhere (Windows 11's Segoe UI Variable, Segoe UI on Windows 10).
+        text = _family(root, "Segoe UI Variable Text", "Segoe UI")
+        strong = _family(root, "Segoe UI Variable Text Semibold", "Segoe UI Semibold")
+        display = _family(root, "Segoe UI Variable Display Semib", "Segoe UI Semibold")
+        small = _family(root, "Segoe UI Variable Small", "Segoe UI")
+        self.f_page = (display, 20)
+        self.f_brand = (display, 13)
+        self.f_body = (text, 10)
+        self.f_strong = (strong, 10)
+        self.f_small = (small, 9)
+        self.f_nav = (text, 10)
 
         win = self.win = tk.Toplevel(root)
         win.title("Floice Settings")
@@ -96,37 +118,65 @@ class SettingsWindow:
             from .tray import make_icon
             self._icon = ImageTk.PhotoImage(make_icon(size=64))
             win.iconphoto(False, self._icon)
+            self._brand_icon = ImageTk.PhotoImage(make_icon(size=28))
         except Exception:
-            pass
+            self._brand_icon = None
+        self._style()
 
-        self._style_labels()
+        body = ttk.Frame(win, padding=(0, 0, 0, 0))
+        body.pack(fill="both", expand=True)
 
-        outer = ttk.Frame(win, padding=(22, 18, 22, 16))
-        outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="Floice Settings", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(outer, text="Changes apply as soon as you click Save.", style="Muted.TLabel").pack(
-            anchor="w", pady=(2, 12))
+        # ---- sidebar
+        self.nav = tk.Frame(body, bg=self.pal["bg"], width=190)
+        self.nav.pack(side="left", fill="y")
+        self.nav.pack_propagate(False)
+        brand = tk.Frame(self.nav, bg=self.pal["bg"])
+        brand.pack(anchor="w", padx=18, pady=(20, 18))
+        self._brand_widgets = [brand]
+        if self._brand_icon is not None:
+            icon = tk.Label(brand, image=self._brand_icon, bg=self.pal["bg"])
+            icon.pack(side="left")
+            self._brand_widgets.append(icon)
+        name = tk.Label(brand, text="Floice", font=self.f_brand, bg=self.pal["bg"], fg=self.pal["text"])
+        name.pack(side="left", padx=(10, 0))
+        self._brand_widgets.append(name)
+        self._nav_items: dict[str, tuple[tk.Frame, tk.Frame, tk.Label]] = {}
+        for key, label in PAGES:
+            self._nav_item(key, label)
 
-        nb = ttk.Notebook(outer)
-        nb.pack(fill="both", expand=True)
-        self._build_general(nb)
-        self._build_speech(nb)
-        self._build_account(nb)
+        # ---- content
+        right = ttk.Frame(body, padding=(28, 22, 28, 18))
+        right.pack(side="left", fill="both", expand=True)
+        self.content = ttk.Frame(right)
+        self.content.pack(fill="both", expand=True)
+        self.pages: dict[str, ttk.Frame] = {}
+        self.pages["general"] = self._build_general()
+        self.pages["speech"] = self._build_speech()
+        self.pages["account"] = self._build_account()
 
-        footer = ttk.Frame(outer)
-        footer.pack(fill="x", pady=(14, 0))
-        self.status = ttk.Label(footer, text="", style="Status.TLabel", wraplength=300, justify="left")
+        footer = ttk.Frame(right)
+        footer.pack(fill="x", pady=(16, 0))
+        self.status = self._label(footer, "", "desc")
+        self.status.configure(wraplength=320)
         self.status.pack(side="left", fill="x", expand=True)
         ttk.Button(footer, text="Save", style="Accent.TButton", width=10, command=self.save).pack(side="right")
         ttk.Button(footer, text="Cancel", width=10, command=self.close).pack(side="right", padx=(0, 8))
+
+        # Same size for every page, so the window does not jump when you switch.
+        win.update_idletasks()
+        w = max(p.winfo_reqwidth() for p in self.pages.values())
+        h = max(p.winfo_reqheight() for p in self.pages.values())
+        self.content.configure(width=w, height=h)
+        self.content.pack_propagate(False)
+        self.show_page("general")
 
         win.bind("<KeyPress>", self._on_key_press)
         win.bind("<KeyRelease>", self._on_key_release)
         win.update_idletasks()
         theme.title_bar(ctypes.windll.user32.GetParent(win.winfo_id()), self.look == "dark")
-        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
-        x = (win.winfo_screenwidth() - w) // 2
-        y = max(20, (win.winfo_screenheight() - h) // 3)
+        ww, wh = win.winfo_reqwidth(), win.winfo_reqheight()
+        x = (win.winfo_screenwidth() - ww) // 2
+        y = max(20, (win.winfo_screenheight() - wh) // 3)
         win.geometry(f"+{x}+{y}")
         self.bring_to_front()
 
@@ -140,28 +190,36 @@ class SettingsWindow:
         except Exception:
             log.exception("Could not load the Sun Valley theme, using the default look")
 
-    def _style_labels(self) -> None:
+    def _style(self) -> None:
         style = ttk.Style(self.root)
-        style.configure("Title.TLabel", font=("Segoe UI Semibold", 16))
-        style.configure("Section.TLabel", font=("Segoe UI Semibold", 11))
-        style.configure("Muted.TLabel", foreground=self.pal["muted"], font=("Segoe UI", 9))
-        style.configure("Keycap.TLabel", font=("Segoe UI Semibold", 12), padding=(14, 8),
-                        background=self.pal["card"], foreground=self.pal["text"])
-        style.configure("Status.TLabel", foreground=self.pal["muted"])
+        style.configure("Page.TLabel", font=self.f_page)
+        style.configure("Group.TLabel", font=self.f_strong, foreground=self.pal["muted"])
+        style.configure("Row.TLabel", font=self.f_body)
+        style.configure("Desc.TLabel", font=self.f_small, foreground=self.pal["muted"])
+        style.configure("Muted.TLabel", font=self.f_small, foreground=self.pal["muted"])
+        style.configure("Key.TLabel", font=self.f_strong)
+        style.configure("Capture.TLabel", font=self.f_strong, foreground=self.pal["accent"])
+        style.configure("Link.TLabel", font=self.f_body, foreground=self.pal["accent"])
 
     def _apply_look(self, look: str) -> None:
-        """Repaint this window in dark or light."""
+        """Repaint this window in dark or light (used for the live preview)."""
         self.look = look
         self.pal = theme.WINDOW[look]
         self._set_ttk_theme(look)
-        self._style_labels()
-        self.win.configure(bg=self.pal["bg"])
+        self._style()
+        bg = self.pal["bg"]
+        self.win.configure(bg=bg)
+        self.nav.configure(bg=bg)
+        for w in self._brand_widgets:
+            w.configure(bg=bg)
+            if isinstance(w, tk.Label) and w.cget("text"):
+                w.configure(fg=self.pal["text"])
+        for label, kind in self._themed:
+            self._color(label, "capture" if (label is self.keycap and self._capturing) else kind)
+        self.show_page(self._page)
         self.vocab.config(bg=self.pal["card"], fg=self.pal["text"], insertbackground=self.pal["text"],
                           highlightbackground=self.pal["field_border"], highlightcolor=self.pal["focus"])
         theme.title_bar(ctypes.windll.user32.GetParent(self.win.winfo_id()), look == "dark")
-
-    def _preview_appearance(self) -> None:
-        self._apply_look(theme.resolve(self.appearance.get()))
 
     def bring_to_front(self) -> None:
         # Windows does not let background apps steal the foreground, so go on top briefly.
@@ -172,123 +230,199 @@ class SettingsWindow:
         win.focus_force()
         win.after(400, lambda: win.winfo_exists() and win.attributes("-topmost", False))
 
-    # ------------------------------------------------------------ tabs
+    # ------------------------------------------------------------ sidebar
 
-    def _tab(self, nb: ttk.Notebook, title: str) -> ttk.Frame:
-        frame = ttk.Frame(nb, padding=(18, 16, 18, 16))
-        nb.add(frame, text=f"  {title}  ")
-        return frame
+    def _nav_item(self, key: str, label: str) -> None:
+        item = tk.Frame(self.nav, bg=self.pal["bg"], cursor="hand2")
+        item.pack(fill="x", padx=8, pady=1)
+        bar = tk.Frame(item, width=3, bg=self.pal["bg"])
+        bar.pack(side="left", fill="y", pady=8)
+        text = tk.Label(item, text=label, font=self.f_nav, anchor="w", bg=self.pal["bg"], fg=self.pal["text"],
+                        padx=12, pady=8)
+        text.pack(side="left", fill="x", expand=True)
+        for w in (item, text, bar):
+            w.bind("<Button-1>", lambda _e, k=key: self.show_page(k))
+            w.bind("<Enter>", lambda _e, k=key: self._nav_hover(k, True))
+            w.bind("<Leave>", lambda _e, k=key: self._nav_hover(k, False))
+        self._nav_items[key] = (item, bar, text)
 
-    def _section(self, parent, text: str, first: bool = False) -> None:
-        ttk.Label(parent, text=text, style="Section.TLabel").pack(anchor="w", pady=(0 if first else 16, 6))
+    def _paint_nav(self, key: str, hover: bool = False) -> None:
+        item, bar, text = self._nav_items[key]
+        selected = key == self._page
+        bg = self.pal["nav_sel"] if selected else (self.pal["nav_hover"] if hover else self.pal["bg"])
+        item.configure(bg=bg)
+        text.configure(bg=bg, fg=self.pal["text"])
+        bar.configure(bg=self.pal["accent"] if selected else bg)
 
-    def _switch(self, parent, text: str, value: bool) -> tk.BooleanVar:
+    def _nav_hover(self, key: str, on: bool) -> None:
+        self._paint_nav(key, hover=on)
+
+    def show_page(self, key: str) -> None:
+        self._page = key
+        for k, page in self.pages.items():
+            if k == key:
+                page.pack(fill="both", expand=True)
+            else:
+                page.pack_forget()
+        for k in self._nav_items:
+            self._paint_nav(k)
+
+    # ------------------------------------------------------------ building blocks
+
+    def _label(self, parent, text: str, kind: str = "desc", **pack) -> tk.Label:
+        """Plain Tk label in the theme colours (Sun Valley ignores custom ttk label colours).
+        kind: desc (grey, small), group (grey, bold), link (blue), key (bold), row (normal)."""
+        fonts = {"desc": self.f_small, "group": self.f_strong, "link": self.f_body,
+                 "key": self.f_strong, "row": self.f_body}
+        label = tk.Label(parent, text=text, font=fonts[kind], anchor="w", justify="left",
+                         bg=self.pal["bg"], bd=0, padx=0, pady=0)
+        self._themed.append((label, kind))
+        self._color(label, kind)
+        if kind == "link":
+            label.configure(cursor="hand2")
+        return label
+
+    def _color(self, label: tk.Label, kind: str) -> None:
+        fg = {"desc": "muted", "group": "muted", "link": "accent", "key": "text", "row": "text",
+              "capture": "accent"}[kind]
+        label.configure(bg=self.pal["bg"], fg=self.pal[fg])
+
+    def _page_frame(self, title: str) -> ttk.Frame:
+        page = ttk.Frame(self.content)
+        ttk.Label(page, text=title, style="Page.TLabel").pack(anchor="w", pady=(0, 10))
+        return page
+
+    def _group(self, page, text: str) -> None:
+        self._label(page, text, "group").pack(anchor="w", pady=(18, 4))
+
+    def _row(self, page, title: str, desc: str = "") -> ttk.Frame:
+        """A setting row. Returns the frame on the right to put the control in."""
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=7)
+        left = ttk.Frame(row)
+        left.pack(side="left", fill="x", expand=True)
+        self._label(left, title, "row").pack(anchor="w")
+        if desc:
+            self._label(left, desc, "desc").pack(anchor="w", pady=(1, 0))
+        right = ttk.Frame(row)
+        right.pack(side="right", padx=(16, 0))
+        return right
+
+    def _toggle(self, page, title: str, desc: str, value: bool) -> tk.BooleanVar:
         var = tk.BooleanVar(value=value)
-        ttk.Checkbutton(parent, text=text, variable=var, style="Switch.TCheckbutton").pack(anchor="w", pady=3)
+        ttk.Checkbutton(self._row(page, title, desc), variable=var, style="Switch.TCheckbutton").pack()
         return var
 
-    def _build_general(self, nb) -> None:
-        tab = self._tab(nb, "General")
-        self._section(tab, "Shortcut", first=True)
-        row = ttk.Frame(tab)
-        row.pack(fill="x")
+    def _choice(self, page, title: str, desc: str, labels: list[str], current: str, width: int = 26,
+                command=None) -> tk.StringVar:
+        var = tk.StringVar(value=current)
+        box = ttk.Combobox(self._row(page, title, desc), textvariable=var, values=labels, state="readonly",
+                           width=width, font=self.f_body)
+        box.pack()
+        if command:
+            box.bind("<<ComboboxSelected>>", lambda _e: command())
+        return var
+
+    def _link(self, parent, text: str, command) -> tk.Label:
+        link = self._label(parent, text, "link")
+        link.bind("<Button-1>", lambda _e: command())
+        return link
+
+    # ------------------------------------------------------------ pages
+
+    def _build_general(self) -> ttk.Frame:
+        page = self._page_frame("General")
+
+        self._group(page, "Shortcut")
+        right = self._row(page, "Dictation shortcut", "Press it in any app to start talking.")
         self.hotkey = self.cfg.get("hotkey", "ctrl+alt+d")
-        self.keycap = ttk.Label(row, text=pretty(self.hotkey), style="Keycap.TLabel")
-        self.keycap.pack(side="left")
-        self.change_btn = ttk.Button(row, text="Change", command=self._start_capture)
-        self.change_btn.pack(side="left", padx=(12, 0))
-        self.hotkey_hint = ttk.Label(tab, text="Click Change, then press the new keys together.",
-                                     style="Muted.TLabel")
-        self.hotkey_hint.pack(anchor="w", pady=(6, 0))
+        self.keycap = self._label(right, pretty(self.hotkey), "key")
+        self.keycap.pack(side="left", padx=(0, 14))
+        self.change_btn = ttk.Button(right, text="Change", command=self._start_capture)
+        self.change_btn.pack(side="left")
+        self.hotkey_hint = self._label(page, "", "desc")
+        self.hotkey_hint.pack(anchor="w")
+        mode_now = next((label for v, label in MODES if v == self.cfg.get("trigger_mode", "both")), MODES[2][1])
+        self.mode = self._choice(page, "How it works", "",
+                                 [label for _v, label in MODES], mode_now, width=30)
 
-        self._section(tab, "How the shortcut works")
-        self.mode = tk.StringVar(value=self.cfg.get("trigger_mode", "both"))
-        for value, label in MODES:
-            ttk.Radiobutton(tab, text=label, value=value, variable=self.mode).pack(anchor="w", pady=3)
-
-        self._section(tab, "Appearance")
-        self.appearance = tk.StringVar(value=self.cfg.get("theme", "dark"))
-        row = ttk.Frame(tab)
-        row.pack(anchor="w")
-        for value, label in APPEARANCE:
-            ttk.Radiobutton(row, text=label, value=value, variable=self.appearance,
-                            command=self._preview_appearance).pack(side="left", padx=(0, 18))
-
-        self._section(tab, "General")
-        self.auto_paste = self._switch(tab, "Paste automatically (Floice presses Ctrl+V for you)",
+        self._group(page, "Behaviour")
+        self.auto_paste = self._toggle(page, "Paste automatically",
+                                       "Floice presses Ctrl+V for you, never Enter.",
                                        self.cfg.get("auto_paste", True))
-        self.sounds = self._switch(tab, "Play sounds when recording starts and stops", self.cfg.get("sounds", True))
-        self.autostart = self._switch(tab, "Start Floice when Windows starts", startup.is_enabled())
-        row = ttk.Frame(tab)
-        row.pack(anchor="w", pady=(8, 0))
-        ttk.Label(row, text="Show the copied text for").pack(side="left")
-        self.preview = tk.StringVar(value=str(int(float(self.cfg.get("preview_seconds") or 4))))
-        ttk.Spinbox(row, from_=2, to=15, width=4, textvariable=self.preview).pack(side="left", padx=8)
-        ttk.Label(row, text="seconds").pack(side="left")
+        self.sounds = self._toggle(page, "Sounds", "A soft chime on start and stop.",
+                                   self.cfg.get("sounds", True))
+        self.autostart = self._toggle(page, "Start with Windows", "Starts by itself when you log in.",
+                                      startup.is_enabled())
+        seconds = int(float(self.cfg.get("preview_seconds") or 4))
+        self.preview = self._choice(page, "Preview time", "How long the text stays on screen.",
+                                    [f"{n} seconds" for n in PREVIEW], f"{seconds} seconds", width=12)
 
-    def _build_speech(self, nb) -> None:
-        tab = self._tab(nb, "Speech")
-        self._section(tab, "Microphone", first=True)
+        self._group(page, "Appearance")
+        look_now = next((label for v, label in APPEARANCE if v == self.cfg.get("theme", "dark")), "Dark")
+        self.appearance = self._choice(page, "Theme", "Dark, light, or the same as Windows.",
+                                       [label for _v, label in APPEARANCE], look_now, width=16,
+                                       command=self._preview_appearance)
+        return page
+
+    def _build_speech(self) -> ttk.Frame:
+        page = self._page_frame("Speech")
+
+        self._group(page, "Input")
         mics = [DEFAULT_MIC] + input_devices()
         current = self.cfg.get("input_device")
         if isinstance(current, str) and current and current not in mics:
             mics.append(current)
-        self.mic = tk.StringVar(value=current if isinstance(current, str) and current else DEFAULT_MIC)
-        ttk.Combobox(tab, textvariable=self.mic, values=mics, state="readonly", width=46).pack(anchor="w")
+        self.mic = self._choice(page, "Microphone", "", mics,
+                                current if isinstance(current, str) and current else DEFAULT_MIC, width=30)
+        lang_now = next((label for v, label in LANGUAGES if v == (self.cfg.get("language") or "")), LANGUAGES[0][1])
+        self.language = self._choice(page, "Language", "Pick auto detect for Hinglish.",
+                                     [label for _v, label in LANGUAGES], lang_now, width=30)
+        model_now = next((label for v, label in MODELS if v == self.cfg.get("model")), MODELS[0][1])
+        self.model = self._choice(page, "Accuracy", "Most accurate is a little slower.",
+                                  [label for _v, label in MODELS], model_now, width=30)
 
-        self._section(tab, "Language")
-        lang_labels = [label for _v, label in LANGUAGES]
-        lang_now = next((label for v, label in LANGUAGES if v == (self.cfg.get("language") or "")), lang_labels[0])
-        self.language = tk.StringVar(value=lang_now)
-        ttk.Combobox(tab, textvariable=self.language, values=lang_labels, state="readonly", width=46).pack(anchor="w")
-
-        self._section(tab, "Accuracy")
-        model_labels = [label for _v, label in MODELS]
-        model_now = next((label for v, label in MODELS if v == self.cfg.get("model")), model_labels[0])
-        self.model = tk.StringVar(value=model_now)
-        ttk.Combobox(tab, textvariable=self.model, values=model_labels, state="readonly", width=46).pack(anchor="w")
-
-        self._section(tab, "Clean up")
-        self.fillers = self._switch(tab, 'Remove filler words like "um" and "uh"', self.cfg.get("remove_fillers", True))
-        self.pauses = self._switch(tab, "Shorten long pauses (faster)", self.cfg.get("trim_silence", True))
-        self.fixes = self._switch(tab, 'Fix common tech word mistakes ("clod" to "Claude")',
+        self._group(page, "Clean up")
+        self.fillers = self._toggle(page, "Remove filler words", 'Drops "um", "uh" and similar sounds.',
+                                    self.cfg.get("remove_fillers", True))
+        self.pauses = self._toggle(page, "Shorten long pauses", "Faster, and no made-up words in silence.",
+                                   self.cfg.get("trim_silence", True))
+        self.fixes = self._toggle(page, "Fix tech words", 'For example "clod" becomes Claude.',
                                   self.cfg.get("builtin_fixes", True))
 
-        self._section(tab, "Your words")
-        ttk.Label(tab, text="Names and terms Floice should spell correctly, separated by commas.",
-                  style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
-        self.vocab = tk.Text(tab, height=4, width=52, wrap="word", bg=self.pal["card"], fg=self.pal["text"],
-                             insertbackground=self.pal["text"], relief="flat", font=("Segoe UI", 10),
-                             padx=8, pady=6, highlightthickness=1, highlightbackground=self.pal["field_border"],
+        self._group(page, "Your words")
+        self._label(page, "Names and terms to spell correctly, separated by commas.").pack(anchor="w", pady=(0, 6))
+        self.vocab = tk.Text(page, height=3, width=56, wrap="word", bg=self.pal["card"], fg=self.pal["text"],
+                             insertbackground=self.pal["text"], relief="flat", font=self.f_body,
+                             padx=10, pady=8, highlightthickness=1, highlightbackground=self.pal["field_border"],
                              highlightcolor=self.pal["focus"])
         self.vocab.insert("1.0", ", ".join(self.cfg.get("vocabulary") or []))
         self.vocab.pack(anchor="w", fill="x")
+        return page
 
-    def _build_account(self, nb) -> None:
-        tab = self._tab(nb, "Account")
-        self._section(tab, "Groq API key", first=True)
-        ttk.Label(tab, text="Floice uses your own free Groq key. It is saved only on this PC.",
-                  style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
+    def _build_account(self) -> ttk.Frame:
+        page = self._page_frame("Account")
+
+        self._group(page, "Groq API key")
+        self._label(page, "Floice uses your own free Groq key. It is saved only on this PC.").pack(
+            anchor="w", pady=(0, 8))
         self.key = tk.StringVar(value=self.cfg.get("api_key", ""))
-        self.key_entry = ttk.Entry(tab, textvariable=self.key, show="•", width=50)
-        self.key_entry.pack(anchor="w", fill="x")
-        row = ttk.Frame(tab)
-        row.pack(anchor="w", pady=(6, 0))
+        self.key_entry = ttk.Entry(page, textvariable=self.key, show="•", font=self.f_body)
+        self.key_entry.pack(fill="x")
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(8, 0))
         self.show_key = tk.BooleanVar(value=False)
         ttk.Checkbutton(row, text="Show key", variable=self.show_key,
                         command=lambda: self.key_entry.config(show="" if self.show_key.get() else "•")
                         ).pack(side="left")
-        ttk.Button(row, text="Get a free key", command=lambda: webbrowser.open("https://console.groq.com/keys")
-                   ).pack(side="left", padx=(12, 0))
+        self._link(row, "Get a free key", lambda: webbrowser.open("https://console.groq.com/keys")).pack(side="right")
 
-        self._section(tab, "Files")
-        row = ttk.Frame(tab)
-        row.pack(anchor="w")
-        ttk.Button(row, text="Open history", command=lambda: self._notepad(config.HISTORY_PATH)).pack(side="left")
-        ttk.Button(row, text="Open config file (advanced)",
-                   command=lambda: self._notepad(config.CONFIG_PATH)).pack(side="left", padx=(8, 0))
-        ttk.Label(tab, text="The config file has a few more options, like word replacements.",
-                  style="Muted.TLabel").pack(anchor="w", pady=(8, 0))
+        self._group(page, "Your files")
+        self._link(page, "Open history", lambda: self._notepad(config.HISTORY_PATH)).pack(anchor="w", pady=3)
+        self._link(page, "Open config file", lambda: self._notepad(config.CONFIG_PATH)).pack(anchor="w", pady=3)
+        self._label(page, "The config file has a few extra options, like word replacements.").pack(
+            anchor="w", pady=(2, 0))
+        return page
 
     @staticmethod
     def _notepad(path) -> None:
@@ -300,6 +434,10 @@ class SettingsWindow:
         except OSError:
             log.exception("Could not open %s", path)
 
+    def _preview_appearance(self) -> None:
+        value = next(v for v, label in APPEARANCE if label == self.appearance.get())
+        self._apply_look(theme.resolve(value))
+
     # ------------------------------------------------------------ shortcut recording
 
     def _start_capture(self) -> None:
@@ -307,6 +445,7 @@ class SettingsWindow:
         self._held_mods = set()
         self.runtime.pause_hotkey()  # otherwise pressing the current shortcut would start dictation
         self.keycap.config(text="Press keys...")
+        self._color(self.keycap, "capture")
         self.change_btn.config(state="disabled")
         self.hotkey_hint.config(text="Hold Ctrl, Alt, Shift or Win and press a key. Esc cancels.")
         self.win.focus_force()
@@ -318,8 +457,9 @@ class SettingsWindow:
         if new_hotkey:
             self.hotkey = new_hotkey
         self.keycap.config(text=pretty(self.hotkey))
+        self._color(self.keycap, "key")
         self.change_btn.config(state="normal")
-        self.hotkey_hint.config(text=message or "Click Change, then press the new keys together.")
+        self.hotkey_hint.config(text=message)
 
     def _on_key_press(self, event) -> str | None:
         if not self._capturing:
@@ -327,7 +467,7 @@ class SettingsWindow:
         sym = event.keysym
         if sym in MOD_KEYS:
             self._held_mods.add(MOD_KEYS[sym])
-            self.keycap.config(text=pretty("+".join(self._ordered(self._held_mods))) + "  +  ...")
+            self.keycap.config(text=pretty("+".join(self._ordered(self._held_mods))) + " + ...")
             return "break"
         if sym == "Escape" and not self._held_mods:
             self._end_capture(None, "Kept your current shortcut.")
@@ -372,13 +512,13 @@ class SettingsWindow:
             self._end_capture(None)
         new = copy.deepcopy(self.runtime.cfg)
         new["hotkey"] = self.hotkey
-        new["trigger_mode"] = self.mode.get()
+        new["trigger_mode"] = next(v for v, label in MODES if label == self.mode.get())
         new["sounds"] = bool(self.sounds.get())
-        new["theme"] = self.appearance.get()
+        new["theme"] = next(v for v, label in APPEARANCE if label == self.appearance.get())
         new["auto_paste"] = bool(self.auto_paste.get())
         try:
-            new["preview_seconds"] = max(2, min(15, int(float(self.preview.get()))))
-        except ValueError:
+            new["preview_seconds"] = int(self.preview.get().split()[0])
+        except (ValueError, IndexError):
             pass
         mic = self.mic.get()
         new["input_device"] = None if mic == DEFAULT_MIC else mic
@@ -399,6 +539,7 @@ class SettingsWindow:
 
         key = self.key.get().strip()
         if not key:
+            self.show_page("account")
             self.status.config(text="The API key cannot be empty.")
             return
         if key != (self.runtime.cfg.get("api_key") or ""):
@@ -407,12 +548,14 @@ class SettingsWindow:
             self.win.update()
             ok, msg = validate_key(key)
             if not ok:
+                self.show_page("account")
                 self.status.config(text=f"That key did not work: {msg}")
                 return
         new["api_key"] = key
 
         error = self.runtime.apply_settings(new, autostart=bool(self.autostart.get()))
         if error:
+            self.show_page("general")
             self.status.config(text=error)
             return
         self.close(saved=True)
