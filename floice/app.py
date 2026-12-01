@@ -594,6 +594,7 @@ class Runtime:
         rec.trim_silence = bool(new.get("trim_silence", True))
         rec.max_pause_seconds = float(new.get("max_pause_seconds") or 0.6)
         self.overlay.preview_seconds = float(new.get("preview_seconds") or 4)
+        self.apply_theme(new.get("theme", "dark"))
         if self.tray is not None:
             self.tray.set_hotkey(new["hotkey"])
         from . import startup
@@ -602,6 +603,11 @@ class Runtime:
         config.save_config(self.cfg)
         log.info("Settings saved")
         return None
+
+    def apply_theme(self, mode: str) -> None:
+        from . import theme
+        theme.apply_menus(mode)
+        self.overlay.set_theme(mode)
 
     def on_settings_saved(self) -> None:
         self.overlay.show_notice("Settings saved")
@@ -641,6 +647,7 @@ def main() -> None:
     )
     controller.ui = MultiUI(overlay, ConsoleUI()) if HAS_CONSOLE else overlay
     runtime = Runtime(root, cfg, controller, overlay)
+    runtime.apply_theme(cfg.get("theme", "dark"))
 
     say(f"Settings file: {config.CONFIG_PATH}")
     say(f"Shortcut from settings: {cfg['hotkey']}")

@@ -29,6 +29,8 @@ DEFAULTS: dict = {
     # Paste the text for you (presses Ctrl+V in the active window). The text is still
     # copied to the clipboard too. Turn off to only copy and paste yourself.
     "auto_paste": True,
+    # Look of Floice: "dark", "light" or "system" (match Windows).
+    "theme": "dark",
     # Short beeps when recording starts and stops, and on errors.
     "sounds": True,
     # Your Groq API key. The GROQ_API_KEY environment variable wins if it is set.
