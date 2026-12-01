@@ -204,8 +204,13 @@ class Controller:
             log.info("Silence detected, stopping")
             self.stop_and_transcribe()
 
+    @property
+    def trigger_mode(self) -> str:
+        mode = self.cfg.get("trigger_mode", "both")
+        return mode if mode in config.TRIGGER_MODES else "both"
+
     def on_press(self) -> None:
-        """Tap the hotkey to start, tap again to stop."""
+        """A press starts recording; in toggle and both modes a press while recording stops it."""
         self._press_started = False
         if self.state == IDLE:
             self.start_recording()
@@ -216,12 +221,13 @@ class Controller:
             log.info("Hotkey ignored while transcribing")
 
     def on_release(self, held: float) -> None:
-        """Hold-to-talk: if the press that started recording was held down long enough,
-        letting go stops it. A quick tap keeps recording until the next press."""
+        """Letting go of the shortcut: stops in hold mode, and in both mode after a long press."""
         started, self._press_started = self._press_started, False
-        if not self.cfg.get("hold_to_talk", True) or not started or self.state != RECORDING:
+        if not started or self.state != RECORDING:
             return
-        if held >= float(self.cfg.get("hold_threshold_seconds") or 0.5):
+        mode = self.trigger_mode
+        threshold = float(self.cfg.get("hold_threshold_seconds") or 0.5)
+        if mode == "hold" or (mode == "both" and held >= threshold):
             log.info("Hotkey released after %.1f s, stopping", held)
             self.stop_and_transcribe()
 
@@ -490,10 +496,102 @@ def selftest(out_path: str) -> None:
     check("pillow", lambda: __import__("floice.tray", fromlist=["make_icon"]).make_icon().size and "ok")
     check("pyperclip", lambda: type(clipboard_read()).__name__)
     check("sounds", lambda: Sounds(True).enabled and "ok")
+    def theme():
+        import tkinter as tk
+        import sv_ttk
+        r = tk.Tk()
+        r.withdraw()
+        sv_ttk.set_theme("dark", r)
+        r.destroy()
+
+    check("settings_theme", theme)
     check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
     results["frozen"] = bool(getattr(sys, "frozen", False))
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
+
+
+class Runtime:
+    """Holds the running pieces so the settings window can change them while Floice runs."""
+
+    def __init__(self, root, cfg: dict, controller: "Controller", overlay):
+        self.root = root
+        self.cfg = cfg
+        self.controller = controller
+        self.overlay = overlay
+        self.tray = None
+        self.hotkey: HotkeyListener | None = None
+
+    def _listener(self, combo: str) -> HotkeyListener:
+        return HotkeyListener(
+            combo,
+            lambda: self.controller.post("hotkey"),
+            on_release=lambda held: self.controller.post("hotkey_release", held),
+        )
+
+    def start_hotkey(self, combo: str) -> None:
+        """Register `combo`. Raises HotkeyError and keeps the old one if Windows refuses."""
+        new = self._listener(combo)
+        old, self.hotkey = self.hotkey, None
+        if old is not None:
+            old.stop()
+        try:
+            new.start()
+        except HotkeyError:
+            if old is not None:  # put the previous shortcut back
+                try:
+                    self.hotkey = self._listener(old.hotkey)
+                    self.hotkey.start()
+                except HotkeyError:
+                    self.hotkey = None
+            raise
+        self.hotkey = new
+
+    def pause_hotkey(self) -> None:
+        if self.hotkey is not None:
+            self.hotkey.stop()
+            self.hotkey = None
+
+    def resume_hotkey(self) -> None:
+        if self.hotkey is None:
+            try:
+                self.start_hotkey(self.cfg["hotkey"])
+            except HotkeyError as exc:
+                log.error("%s", exc)
+
+    def open_settings(self) -> None:
+        from .settings import SettingsWindow
+        SettingsWindow.show(self.root, self)
+
+    def apply_settings(self, new: dict, autostart: bool) -> str | None:
+        """Apply and save new settings. Returns an error message, or None on success."""
+        if new["hotkey"] != self.cfg["hotkey"] or self.hotkey is None:
+            try:
+                self.start_hotkey(new["hotkey"])
+            except HotkeyError as exc:
+                return str(exc)
+        c = self.controller
+        self.cfg.update(new)  # the controller shares this dict
+        c.api_key = new["api_key"]
+        c._transcriber = None  # rebuilt with the new model, language and words on next use
+        c.sounds = Sounds(bool(new.get("sounds", True)))
+        rec = c.recorder
+        rec.device = new.get("input_device") or None
+        rec.voice_threshold = int(new.get("voice_threshold") or 300)
+        rec.trim_silence = bool(new.get("trim_silence", True))
+        rec.max_pause_seconds = float(new.get("max_pause_seconds") or 0.6)
+        self.overlay.preview_seconds = float(new.get("preview_seconds") or 4)
+        if self.tray is not None:
+            self.tray.set_hotkey(new["hotkey"])
+        from . import startup
+        if autostart != startup.is_enabled():
+            startup.set_enabled(autostart)
+        config.save_config(self.cfg)
+        log.info("Settings saved")
+        return None
+
+    def on_settings_saved(self) -> None:
+        self.overlay.show_notice("Settings saved")
 
 
 def main() -> None:
@@ -529,28 +627,26 @@ def main() -> None:
         preview_seconds=float(cfg.get("preview_seconds") or 4),
     )
     controller.ui = MultiUI(overlay, ConsoleUI()) if HAS_CONSOLE else overlay
+    runtime = Runtime(root, cfg, controller, overlay)
 
     say(f"Settings file: {config.CONFIG_PATH}")
     say(f"Shortcut from settings: {cfg['hotkey']}")
     log.info("Starting with hotkey %s, settings %s", cfg["hotkey"], config.CONFIG_PATH)
     try:
-        hotkey = HotkeyListener(
-            cfg["hotkey"],
-            lambda: controller.post("hotkey"),
-            on_release=lambda held: controller.post("hotkey_release", held),
-        )
-        hotkey.start()
+        runtime.start_hotkey(cfg["hotkey"])
     except HotkeyError as exc:
         log.error("%s", exc)
-        root.destroy()
-        show_message("Floice", f"{exc}\n\nSettings file:\n{config.CONFIG_PATH}", error=True)
-        return
+        show_message("Floice", f"{exc}\n\nYou can pick another shortcut in Settings (right-click the "
+                     "mic icon near the clock).", error=True)
 
     from .tray import Tray
     tray = Tray(controller, cfg["hotkey"])
     tray.start()
     controller.tray = tray
+    runtime.tray = tray
     overlay.show_startup(cfg["hotkey"])
+    if runtime.hotkey is None:
+        runtime.open_settings()
 
     def report_callback_exception(exc_type, exc, tb):
         if issubclass(exc_type, KeyboardInterrupt):
@@ -567,7 +663,10 @@ def main() -> None:
                     event = controller.events.get_nowait()
                 except queue.Empty:
                     break
-                controller.handle(event)
+                if event[0] == "settings":
+                    runtime.open_settings()
+                else:
+                    controller.handle(event)
             controller.tick()
         finally:
             if controller.quit_requested:
@@ -575,8 +674,7 @@ def main() -> None:
             else:
                 root.after(30, pump)
 
-    say(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
-    say("or hold it down while you speak and let go to stop.")
+    say(f"Floice is running. Press {cfg['hotkey']} to dictate. Change it in Settings from the tray icon.")
     say("Quit with Ctrl+C here or from the tray icon.")
     root.after(30, pump)
     try:
@@ -587,7 +685,7 @@ def main() -> None:
         say("Quitting.")
         log.info("Quitting")
         controller.recorder.abort()
-        hotkey.stop()
+        runtime.pause_hotkey()
         tray.stop()
         overlay.close()
         try:

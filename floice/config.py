@@ -19,9 +19,12 @@ LOG_PATH = APP_DIR / "floice.log"
 DEFAULTS: dict = {
     # Global shortcut. Modifiers: ctrl, alt, shift, win. Key: a-z, 0-9, f1-f24, space, etc.
     "hotkey": "ctrl+alt+d",
-    # Tap the hotkey to start and again to stop. With hold_to_talk on, you can also hold it
-    # down while speaking and let go to stop (a hold counts after hold_threshold_seconds).
-    "hold_to_talk": True,
+    # How the shortcut works:
+    #   "toggle": press to start, press again to stop
+    #   "hold":   hold it down while you talk, let go to stop
+    #   "both":   a quick tap toggles, a longer hold stops when you let go
+    "trigger_mode": "both",
+    # In "both" mode, a press longer than this counts as a hold.
     "hold_threshold_seconds": 0.5,
     # Short beeps when recording starts and stops, and on errors.
     "sounds": True,
@@ -33,10 +36,7 @@ DEFAULTS: dict = {
     "language": "en",
     # Example sentence that shows Whisper the writing style you want.
     # For Hinglish, use something like: "Haan, toh is React component mein useEffect add karna hai."
-    "prompt_style": (
-        "So I was saying we should add a useEffect hook to this React component, "
-        "and optimize the PostgreSQL query. The API response should come back as JSON."
-    ),
+    "prompt_style": None,  # filled in below
     # Words Whisper should spell correctly. Trimmed automatically to fit Whisper's prompt limit.
     "vocabulary": [
         "React", "TypeScript", "JavaScript", "Node.js", "Next.js", "PostgreSQL",
@@ -78,6 +78,18 @@ DEFAULTS: dict = {
 }
 
 
+ENGLISH_STYLE = (
+    "So I was saying we should add a useEffect hook to this React component, "
+    "and optimize the PostgreSQL query. The API response should come back as JSON."
+)
+HINGLISH_STYLE = (
+    "Haan, toh main keh raha tha ki is React component mein useEffect hook add karna hai, "
+    "aur PostgreSQL query ko optimize karna padega. API response JSON mein aana chahiye."
+)
+DEFAULTS["prompt_style"] = ENGLISH_STYLE
+TRIGGER_MODES = ("toggle", "hold", "both")
+
+
 def load_config() -> dict:
     """Read config.json, fill in any missing options and write them back so they are visible."""
     APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -96,9 +108,20 @@ def load_config() -> dict:
                 pass
             user = {}
 
+    # Older versions had an on/off "hold_to_talk" option instead of "trigger_mode".
+    changed = False
+    if "hold_to_talk" in user:
+        if "trigger_mode" not in user:
+            user["trigger_mode"] = "both" if user["hold_to_talk"] else "toggle"
+        del user["hold_to_talk"]
+        changed = True
+    if user.get("trigger_mode") not in (None, *TRIGGER_MODES):
+        user["trigger_mode"] = "both"
+        changed = True
+
     cfg = copy.deepcopy(DEFAULTS)
     cfg.update(user)
-    if any(k not in user for k in DEFAULTS):
+    if changed or any(k not in user for k in DEFAULTS):
         save_config(cfg)
     return cfg
 
