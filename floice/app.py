@@ -178,7 +178,14 @@ class Controller:
             self.on_release(event[1])
         elif kind == "paste_failed":
             if self.last_text == event[1]:
-                self.ui.show_preview(event[1])  # fall back to "Copied. Ctrl+V to paste"
+                from .paste import skip_reason
+                if skip_reason() == "permission":
+                    self.ui.show_error(
+                        f"Copied. Press {PASTE_KEYS} to paste. To paste automatically, turn on "
+                        "Floice in System Settings, Privacy & Security, Accessibility, then reopen Floice.",
+                        can_retry=False)
+                else:
+                    self.ui.show_preview(event[1])  # fall back to "Copied. Ctrl+V to paste"
         elif kind == "copy_recent":
             self.copy_recent(event[1])
         elif kind == "quit":
@@ -250,6 +257,11 @@ class Controller:
             return
         self.state = RECORDING
         self._set_tray_recording(True)
+        try:
+            from .paste import remember_target
+            remember_target()  # before our pill appears
+        except Exception:
+            log.debug("Could not remember the paste target", exc_info=True)
         self.ui.show_listening()
 
     def cancel(self) -> None:
