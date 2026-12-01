@@ -287,21 +287,28 @@ class OverlayWindow:
         self.root = root
         self._shown = False
         root.withdraw()
+        # FLOICE_OVERLAY and FLOICE_OVERLAY_TRANSPARENT are only for trying variants in
+        # the build's screenshots. Default: a borderless window (no title bar, never
+        # takes the keyboard) with real transparency.
+        style = os.environ.get("FLOICE_OVERLAY", "borderless")
+        transparent = os.environ.get("FLOICE_OVERLAY_TRANSPARENT", "1") == "1"
         styled = False
-        for attrs in ("noActivates", "none"):
-            try:
-                root.tk.call("::tk::unsupported::MacWindowStyle", "style", root._w, "help", attrs)
-                styled = True
-                break
-            except tk.TclError:
-                continue
+        if style == "help":
+            for attrs in ("noActivates", "none"):
+                try:
+                    root.tk.call("::tk::unsupported::MacWindowStyle", "style", root._w, "help", attrs)
+                    styled = True
+                    break
+                except tk.TclError:
+                    continue
         if not styled:
-            log.warning("Could not make the overlay a non-activating panel")
             root.overrideredirect(True)
         root.attributes("-topmost", True)
         self.rgba = True
         self._bg = "systemTransparent"
         try:
+            if not transparent:
+                raise tk.TclError("solid background requested")
             root.attributes("-transparent", True)
             root.configure(bg=self._bg)
         except tk.TclError:
