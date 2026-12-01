@@ -120,7 +120,6 @@ BUILTIN_FIXES = [
     (r"fast" + _SEP + r"a" + _SEP + r"p" + _SEP + r"i", "FastAPI"),
     (r"open" + _SEP + r"a" + _SEP + r"i", "OpenAI"),
     (r"tail" + _SEP + r"wind", "Tailwind"),
-    (r"for\s?sale", None),  # placeholder removed below
 ]
 _BUILTIN = [(re.compile(r"(?<![\w])(?:" + pattern + r")(?![\w])", re.IGNORECASE), word)
             for pattern, word in BUILTIN_FIXES]
