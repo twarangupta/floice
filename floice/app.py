@@ -125,6 +125,19 @@ class ConsoleUI:
         pass
 
 
+class MultiUI:
+    """Sends every UI call to several UIs (the overlay and the console)."""
+
+    def __init__(self, *uis):
+        self.uis = uis
+
+    def __getattr__(self, name):
+        def call(*args, **kwargs):
+            for ui in self.uis:
+                getattr(ui, name)(*args, **kwargs)
+        return call
+
+
 # ---------------------------------------------------------------- controller
 
 class Controller:
@@ -219,8 +232,8 @@ class Controller:
     def start_recording(self) -> None:
         self.sounds.play("start")
         try:
-            # Skip the first 0.2 s so the start beep is not in the recording.
-            self.recorder.start(skip_seconds=0.2 if self.sounds.enabled else 0.0)
+            # Skip the first 0.25 s so the start beep is not in the recording.
+            self.recorder.start(skip_seconds=0.25 if self.sounds.enabled else 0.0)
         except RecorderError as exc:
             self.sounds.play("error")
             self.ui.show_error(str(exc), can_retry=False)
@@ -326,8 +339,10 @@ class Controller:
         try:
             clipboard_write(self.previous_clipboard)
             log.info("Clipboard restored")
+            self.ui.show_notice("Undone. Your previous clipboard is back.")
         except ClipboardError:
             log.warning("Undo failed: clipboard busy")
+            self.ui.show_error("Could not undo: the clipboard is busy.", can_retry=False)
         self.previous_clipboard = None
 
 
@@ -373,13 +388,25 @@ def console_api_key(cfg: dict) -> str:
 
 
 def main() -> None:
-    """Step 2 console mode: hotkey, record, transcribe, clipboard, history."""
     setup_logging(console=True)
+    from .overlay import Overlay, enable_dpi_awareness
+    enable_dpi_awareness()  # before Tk is created
     cfg = config.load_config()
     api_key = console_api_key(cfg)
 
-    ui = ConsoleUI()
-    controller = Controller(cfg, api_key, ui)
+    import tkinter as tk
+    root = tk.Tk()
+    root.title("Floice")
+    controller = Controller(cfg, api_key, ui=None)
+    overlay = Overlay(
+        root,
+        on_cancel=lambda: controller.post("cancel"),
+        on_undo=lambda: controller.post("undo"),
+        on_retry=lambda: controller.post("retry"),
+        preview_seconds=float(cfg.get("preview_seconds") or 4),
+    )
+    controller.ui = MultiUI(overlay, ConsoleUI())
+
     print(f"Settings file: {config.CONFIG_PATH}")
     print(f"Shortcut from settings: {cfg['hotkey']}")
     log.info("Starting with hotkey %s, settings %s", cfg["hotkey"], config.CONFIG_PATH)
@@ -392,6 +419,7 @@ def main() -> None:
         hotkey.start()
     except HotkeyError as exc:
         log.error("%s", exc)
+        root.destroy()
         sys.exit(str(exc))
 
     from .tray import Tray
@@ -399,21 +427,44 @@ def main() -> None:
     tray.start()
     controller.tray = tray
 
+    def report_callback_exception(exc_type, exc, tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            controller.quit_requested = True
+            return
+        log.error("Error in UI loop", exc_info=(exc_type, exc, tb))
+
+    root.report_callback_exception = report_callback_exception
+
+    def pump() -> None:
+        try:
+            while True:
+                try:
+                    event = controller.events.get_nowait()
+                except queue.Empty:
+                    break
+                controller.handle(event)
+            controller.tick()
+            overlay.step()
+        finally:
+            if controller.quit_requested:
+                root.quit()
+            else:
+                root.after(30, pump)
+
     print(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
     print("or hold it down while you speak and let go to stop.")
     print("Quit with Ctrl+C here or from the tray icon.")
+    root.after(30, pump)
     try:
-        while not controller.quit_requested:
-            try:
-                event = controller.events.get(timeout=0.05)
-            except queue.Empty:
-                event = None
-            if event is not None:
-                controller.handle(event)
-            controller.tick()
+        root.mainloop()
     except KeyboardInterrupt:
-        print("\nQuitting.")
+        pass
     finally:
+        print("Quitting.")
         controller.recorder.abort()
         hotkey.stop()
         tray.stop()
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
