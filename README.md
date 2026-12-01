@@ -13,7 +13,10 @@ Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and ge
 2. Download FloiceSetup.exe from the [Releases page](https://github.com/twarangupta/floice/releases) and run it. No admin rights needed.
 3. Paste your key when Floice asks for it. Done.
 
-If Windows says "Windows protected your PC", click "More info", then "Run anyway". It shows because Floice is not signed with a paid certificate.
+Floice is new and not signed with a paid certificate, so you may see two warnings. Both are safe to get past:
+
+- Your browser says the file "isn't commonly downloaded". In Edge, open Downloads, click the ... next to the file, then Keep, then Show more and Keep anyway. In Chrome, click Keep.
+- Windows says "Windows protected your PC". Click "More info", then "Run anyway".
 
 Prefer no install? Download the portable Floice.exe from the same page and run it from anywhere.
 
