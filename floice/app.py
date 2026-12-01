@@ -178,7 +178,14 @@ class Controller:
             self.on_release(event[1])
         elif kind == "paste_failed":
             if self.last_text == event[1]:
-                self.ui.show_preview(event[1])  # fall back to "Copied. Ctrl+V to paste"
+                from .paste import skip_reason
+                if skip_reason() == "permission":
+                    self.ui.show_error(
+                        f"Copied. Press {PASTE_KEYS} to paste. To paste automatically, turn on "
+                        "Floice in System Settings, Privacy & Security, Accessibility, then reopen Floice.",
+                        can_retry=False)
+                else:
+                    self.ui.show_preview(event[1])  # fall back to "Copied. Ctrl+V to paste"
         elif kind == "copy_recent":
             self.copy_recent(event[1])
         elif kind == "quit":
@@ -250,6 +257,11 @@ class Controller:
             return
         self.state = RECORDING
         self._set_tray_recording(True)
+        try:
+            from .paste import remember_target
+            remember_target()  # before our pill appears
+        except Exception:
+            log.debug("Could not remember the paste target", exc_info=True)
         self.ui.show_listening()
 
     def cancel(self) -> None:
@@ -473,7 +485,94 @@ def ask_api_key(root, cfg: dict) -> str | None:
     win.focus_force()
     entry.focus_set()
     root.wait_window(win)
+    system.release_front()
     return result["key"]
+
+
+def show_update_window(root, release: dict, runtime: "Runtime") -> None:
+    """'Floice X is available' with one Update button."""
+    import tkinter as tk
+
+    from . import __version__, updater
+
+    if getattr(show_update_window, "_open", None) is not None:
+        try:
+            show_update_window._open.lift()
+            return
+        except tk.TclError:
+            pass
+    win = tk.Toplevel(root)
+    show_update_window._open = win
+    win.title("Floice update")
+    win.resizable(False, False)
+    win.attributes("-topmost", True)
+    size = round(10 * system.UI_FONT_SCALE)
+    font = (system.UI_FONT_FALLBACK, size)
+    bold = (system.UI_FONT_FALLBACK, size, "bold")
+    tk.Label(win, text=f"Floice {release['version']} is available", font=bold).pack(anchor="w", padx=16, pady=(16, 2))
+    tk.Label(win, text=f"You have {__version__}. Your settings, key and history are kept.",
+             font=font).pack(anchor="w", padx=16)
+    if IS_MAC:
+        tk.Label(win, text="After the update, macOS may ask you to allow Accessibility again.",
+                 font=font).pack(anchor="w", padx=16, pady=(4, 0))
+    status = tk.Label(win, text="", font=font, fg="#555555")
+    status.pack(anchor="w", padx=16, pady=(6, 0))
+    buttons = tk.Frame(win)
+    buttons.pack(anchor="e", padx=16, pady=(8, 16))
+    progress = {"value": None, "result": None, "error": None}
+
+    def close():
+        show_update_window._open = None
+        win.destroy()
+        system.release_front()
+
+    def later():
+        runtime.cfg["update_dismissed"] = release["version"]
+        config.save_config(runtime.cfg)
+        close()
+
+    def work():
+        try:
+            progress["result"] = updater.start_install(release, lambda f: progress.__setitem__("value", f))
+        except Exception as exc:
+            log.exception("Update failed")
+            progress["error"] = exc
+
+    def poll():
+        if progress["error"] is not None:
+            status.config(text="The update could not be downloaded. Try again later.", fg="#b91c1c")
+            update_button.config(state="normal")
+            return
+        if progress["result"] == "quit":
+            status.config(text="Installing. Floice will open again in a moment.")
+            log.info("Quitting to install the update")
+            win.after(400, lambda: runtime.controller.post("quit"))
+            return
+        if progress["result"] == "page":
+            close()
+            return
+        if progress["value"] is not None:
+            status.config(text=f"Downloading... {int(progress['value'] * 100)}%")
+        win.after(150, poll)
+
+    def update():
+        update_button.config(state="disabled")
+        later_button.config(state="disabled")
+        status.config(text="Downloading...", fg="#555555")
+        threading.Thread(target=work, name="update", daemon=True).start()
+        win.after(150, poll)
+
+    later_button = tk.Button(buttons, text="Later", width=10, command=later)
+    later_button.pack(side="right", padx=(8, 0))
+    update_button = tk.Button(buttons, text="Update now", width=12, command=update, default="active")
+    update_button.pack(side="right")
+    win.protocol("WM_DELETE_WINDOW", close)
+    win.update_idletasks()
+    x = (win.winfo_screenwidth() - win.winfo_width()) // 2
+    y = (win.winfo_screenheight() - win.winfo_height()) // 3
+    win.geometry(f"+{x}+{y}")
+    system.activate_app()
+    win.focus_force()
 
 
 def selftest(out_path: str) -> None:
@@ -701,6 +800,22 @@ class Runtime:
         theme.apply_menus(mode)
         self.overlay.set_theme(mode)
 
+    def check_for_update(self, manual: bool = False) -> None:
+        """Ask GitHub for a newer version in the background. `manual` also reports "up to date"."""
+        from . import updater
+        updater.check_in_background(lambda release: self.controller.post("update_result", release, manual))
+
+    def on_update_result(self, release: dict | None, manual: bool) -> None:
+        if release is None:
+            if manual:
+                from . import __version__
+                self.overlay.show_notice(f"Floice {__version__} is the latest version")
+            return
+        if self.tray is not None:
+            self.tray.set_update(release["version"], lambda: self.controller.post("update_show", release))
+        if manual or release["version"] != self.cfg.get("update_dismissed"):
+            show_update_window(self.root, release, self)
+
     def on_settings_saved(self) -> None:
         self.overlay.show_notice("Settings saved")
 
@@ -761,9 +876,19 @@ def main() -> None:
     tray.start()
     controller.tray = tray
     runtime.tray = tray
+    if IS_MAC:
+        # Opening Floice again (Applications, Spotlight, Dock) while it runs: show Settings.
+        # This works even when the menu bar icon is hidden, for example behind the notch.
+        def reopen(*_args):
+            log.info("Floice opened again, showing Settings")
+            controller.post("settings")
+        root.createcommand("::tk::mac::ReopenApplication", reopen)
+        root.createcommand("::tk::mac::ShowPreferences", reopen)
     overlay.show_startup(cfg["hotkey"])
     if runtime.hotkey is None:
         runtime.open_settings()
+    if cfg.get("check_updates", True):
+        root.after(3000, runtime.check_for_update)
 
     def report_callback_exception(exc_type, exc, tb):
         if issubclass(exc_type, KeyboardInterrupt):
@@ -782,6 +907,12 @@ def main() -> None:
                     break
                 if event[0] == "settings":
                     runtime.open_settings()
+                elif event[0] == "update_check":
+                    runtime.check_for_update(manual=True)
+                elif event[0] == "update_result":
+                    runtime.on_update_result(event[1], event[2])
+                elif event[0] == "update_show":
+                    show_update_window(root, event[1], runtime)
                 else:
                     controller.handle(event)
             controller.tick()

@@ -75,6 +75,10 @@ def is_trusted() -> bool:
     return True
 
 
+def release_front() -> None:
+    """Only needed on a Mac."""
+
+
 def activate_app() -> None:
     """Windows brings a window forward with Tk's own calls."""
 

@@ -119,7 +119,9 @@ class Overlay:
         self.s = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
         self.window = system.OverlayWindow(root, _hex(COL["key"]))
-        self.canvas = tk.Canvas(root, bg=self.window.background(_hex(COL["key"])), highlightthickness=0, bd=0)
+        # The window the pill is drawn in: the Tk root on Windows, its own Toplevel on a Mac.
+        self.win = getattr(self.window, "widget", root)
+        self.canvas = tk.Canvas(self.win, bg=self.window.background(_hex(COL["key"])), highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
         self._img_item = self.canvas.create_image(0, 0, anchor="nw")
         self._photo = None
@@ -178,7 +180,10 @@ class Overlay:
     def _set_alpha(self, a: float) -> None:
         a = max(0.0, min(ALPHA, a))
         if abs(a - self._alpha) > 0.004:
-            self.root.attributes("-alpha", a)
+            if hasattr(self.window, "set_alpha"):
+                self.window.set_alpha(a)
+            else:
+                self.win.attributes("-alpha", a)
             self._alpha = a
 
     def _start(self, mode: str, w: float, h: float, draw, animated: bool, hide_after: float = 0.0) -> None:
@@ -204,6 +209,9 @@ class Overlay:
             return  # nothing changed; moving a window every frame makes it flicker
         self._placed = (x, y, w, h)
         self.canvas.config(width=w, height=h)
+        if hasattr(self.window, "set_radius") and self._size[0]:
+            # Round the window itself (macOS), scaled like the image during animations.
+            self.window.set_radius(getattr(self, "_radius", h / 2) * w / self._size[0])
         self.window.place(x, y, w, h)
 
     def _render(self, scale: float = 1.0) -> Image.Image:
@@ -247,6 +255,7 @@ class Overlay:
 
     def _panel(self, f: Frame, radius: float | None = None) -> None:
         r = f.h / 2 if radius is None else radius
+        self._radius = r
         f.rounded(0, 0, f.w - 1, f.h - 1, r, COL["border"])
         f.rounded(1, 1, f.w - 2, f.h - 2, max(0, r - 1), COL["bg"])
 

@@ -611,5 +611,6 @@ class SettingsWindow:
             self._set_ttk_theme(theme.resolve(self.runtime.cfg.get("theme", "dark")))
         SettingsWindow._open = None
         self.win.destroy()
+        system.release_front()
         if saved:
             self.runtime.on_settings_saved()

@@ -57,7 +57,7 @@ The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, re
 
 ## Settings
 
-Right-click the mic icon (click it on a Mac) and choose Settings. You can change:
+Right-click the mic icon (click it on a Mac) and choose Settings. On a Mac you can also open Floice again from Applications while it runs. You can change:
 
 - the shortcut (default Ctrl+Alt+D, or Control+Option+D on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
 - auto paste, sounds, start at login, and the theme (dark, light or match the system)
