@@ -550,6 +550,7 @@ def main() -> None:
     tray = Tray(controller, cfg["hotkey"])
     tray.start()
     controller.tray = tray
+    overlay.show_startup(cfg["hotkey"])
 
     def report_callback_exception(exc_type, exc, tb):
         if issubclass(exc_type, KeyboardInterrupt):
@@ -568,7 +569,6 @@ def main() -> None:
                     break
                 controller.handle(event)
             controller.tick()
-            overlay.step()
         finally:
             if controller.quit_requested:
                 root.quit()
@@ -589,6 +589,7 @@ def main() -> None:
         controller.recorder.abort()
         hotkey.stop()
         tray.stop()
+        overlay.close()
         try:
             root.destroy()
         except tk.TclError:

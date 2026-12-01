@@ -6,8 +6,6 @@ Floice works in any app: ChatGPT, Claude, VS Code, Notepad, your browser, chat a
 
 Floice never types or pastes for you. It only copies the text. You decide where and when to paste.
 
-> Status: early version. Everything below works today. A settings window for the API key, start with Windows and a one-click .exe are coming next.
-
 
 ## How it works
 
@@ -20,14 +18,15 @@ The pill never takes focus, so your cursor stays where you were typing. While it
 
 - Listening: the X cancels the recording.
 - Preview: it stays for about 4 seconds, longer while your mouse is over it. The X undoes the copy and puts back what was on your clipboard before.
-- Error: click "Click here to try again" to retry with the same recording, or the X to close it.
+- Error: click "Try again" to retry with the same recording, or the X to close it.
 
-Hold to talk: you can also hold Ctrl+Alt+D down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go. Holding the shortcut does not type a space into your app, because Windows keeps registered shortcuts for Floice.
+Hold to talk: you can also hold Ctrl+Alt+D down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go.
 
-Tray icon: Floice shows a microphone icon next to the clock (you may need to click the small arrow to see it). Right-click it to:
+Tray icon: Floice lives in a microphone icon next to the clock (you may need to click the small arrow to see it). The icon turns red while you are recording. Right-click it to:
 
 - copy one of your last 5 transcripts again (Recent)
 - open your history or settings
+- turn Start with Windows on or off
 - quit Floice
 
 Filler sounds like "um" and "uh" are removed, long pauses are cut out, and if you end with "stop listening" those words are dropped.
@@ -35,17 +34,9 @@ Filler sounds like "um" and "uh" are removed, long pauses are cut out, and if yo
 Every transcript is also saved to a history file, so nothing is ever lost.
 
 
-## What you need
-
-- Windows 10 or 11
-- A microphone
-- Python 3.11 or newer, from https://www.python.org/downloads/ (tick "Add python.exe to PATH" during install)
-- A free Groq API key (see below)
-
-
 ## Get a free Groq API key
 
-Floice uses Groq to turn speech into text. Each user uses their own free key.
+Floice uses Groq to turn speech into text. Each user brings their own free key.
 
 1. Go to https://console.groq.com/keys and sign in.
 2. Click "Create API Key".
@@ -56,23 +47,37 @@ The free plan is plenty for personal use: about 2,000 dictations per day and 20 
 
 ## Install
 
-1. Download this project (green "Code" button, then "Download ZIP") and unzip it, or clone it with git.
-2. Double-click setup.bat. It creates a private Python environment in a .venv folder and installs what Floice needs. This takes a minute or two the first time.
+You need Windows 10 or 11 and a microphone. There are two ways to install.
+
+### Option 1: download Floice.exe (easiest)
+
+1. Download Floice.exe from the Releases page of this project on GitHub.
+2. Put it anywhere you like, for example in a Floice folder in Documents.
+3. Double-click it.
+
+Windows may show a blue box saying "Windows protected your PC". This happens because Floice is a free app that is not signed with a paid certificate. Click "More info", then "Run anyway". You only need to do this once.
+
+### Option 2: run from the source code
+
+1. Install Python 3.11 or newer from https://www.python.org/downloads/ (tick "Add python.exe to PATH" during install).
+2. Download this project (green "Code" button, then "Download ZIP") and unzip it, or clone it with git.
+3. Double-click setup.bat. It creates a private Python environment in a .venv folder and installs what Floice needs. This takes a minute or two the first time.
+4. Double-click run.bat to start Floice.
+
+If something is not working, use run_debug.bat instead of run.bat. It does the same thing but keeps a console window open so you can see messages and errors.
 
 
-## Start Floice
-
-Double-click run.bat. Floice starts in the background with no window. Look for the mic icon near the clock (you may need to click the small arrow to see it).
+## First start
 
 The first time, a small window asks for your Groq API key. Paste it and click Save. Floice checks the key and saves it, so it will not ask again.
 
-Then press Ctrl+Alt+D anywhere to start dictating.
+Each time Floice starts, a card appears in the middle of the screen saying "Floice is running", then it shrinks into the tray. After that Floice runs quietly in the background with no window.
 
-To quit, right-click the mic icon near the clock and choose Quit.
+Press Ctrl+Alt+D anywhere to start dictating. To quit, right-click the mic icon near the clock and choose Quit.
+
+To have Floice start automatically when you log in, right-click the mic icon and tick "Start with Windows".
 
 Only one copy of Floice runs at a time. If you start it again while it is running, it tells you so.
-
-If something is not working, use run_debug.bat instead. It does the same thing but keeps a console window open so you can see messages and errors.
 
 
 ## Settings
@@ -81,7 +86,7 @@ Settings are in this file:
 
     %APPDATA%\Floice\config.json
 
-To open it, press Win+R, paste %APPDATA%\Floice and press Enter. Open config.json in Notepad, change what you want, save, and restart Floice.
+The easiest way to open it is to right-click the mic icon and choose "Open settings". Change what you want, save, and restart Floice (Quit from the tray, then start it again).
 
 All options are listed in the file the first time Floice runs:
 
@@ -133,8 +138,9 @@ Everything Floice stores is in %APPDATA%\Floice:
 - config.json: your settings and API key
 - history.txt: every transcript with date and time
 - floice.log: a log for troubleshooting
+- sounds: the chime sound files
 
-To remove Floice completely, delete the project folder and that folder.
+To remove Floice completely: untick "Start with Windows" in the tray menu, quit Floice, then delete Floice.exe (or the project folder) and the %APPDATA%\Floice folder.
 
 
 ## Privacy
@@ -168,15 +174,17 @@ Undo only works with text. If you had an image or file on the clipboard before d
 
 Project layout:
 
-- floice/app.py: the controller and state machine
+- floice/app.py: the controller and state machine, startup
 - floice/hotkey.py: global shortcut using the Windows RegisterHotKey API
 - floice/recorder.py: microphone recording and silence trimming
 - floice/transcriber.py: Groq calls and text cleanup
 - floice/config.py: settings and file paths
+- floice/overlay.py: the floating pill and startup card (tkinter + Pillow, never takes focus)
 - floice/tray.py: tray icon and menu
+- floice/startup.py: Start with Windows (HKCU Run key)
 - floice/sounds.py: start, stop and error chimes
-- floice/overlay.py: the floating pill (tkinter, never takes focus)
 - tools/poc.py: compares Whisper settings on one recording
+- tools/make_icon.py: draws the app icon for the build
 
 Run from source with a console:
 
@@ -185,6 +193,14 @@ Run from source with a console:
 Run without a console (what run.bat does):
 
     .venv\Scripts\pythonw run.pyw
+
+Build Floice.exe (needs setup.bat first):
+
+    build.bat
+
+The result is dist\Floice.exe. To check that a build works, run it with a self-test that writes a report:
+
+    dist\Floice.exe --selftest selftest.json
 
 
 ## License
