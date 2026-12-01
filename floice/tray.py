@@ -59,8 +59,8 @@ class Tray:
             pystray.MenuItem(f"Floice ({self.hotkey})", None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Recent", pystray.Menu(self._recent_items)),
+            pystray.MenuItem("Settings", lambda icon, item: self.controller.post("settings"), default=True),
             pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
-            pystray.MenuItem("Open settings", lambda icon, item: open_in_notepad(config.CONFIG_PATH)),
             pystray.MenuItem("Start with Windows", self._toggle_startup,
                              checked=lambda item: startup.is_enabled()),
             pystray.Menu.SEPARATOR,
@@ -86,6 +86,15 @@ class Tray:
     def start(self) -> None:
         startup.refresh()
         self.icon.run_detached()
+
+    def set_hotkey(self, hotkey: str) -> None:
+        self.hotkey = hotkey
+        try:
+            self.icon.menu = self._menu()
+            self.icon.title = f"Floice ({hotkey})"
+            self.icon.update_menu()
+        except Exception:
+            log.debug("Tray hotkey update failed", exc_info=True)
 
     def refresh(self) -> None:
         try:

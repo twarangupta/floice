@@ -14,6 +14,7 @@ if not exist ".venv\Scripts\python.exe" (
     --name Floice ^
     --icon build\floice.ico ^
     --hidden-import pystray._win32 ^
+    --collect-data sv_ttk ^
     run.pyw || (echo Build failed & pause & exit /b 1)
 
 echo.

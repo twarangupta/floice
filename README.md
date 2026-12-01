@@ -20,12 +20,17 @@ The pill never takes focus, so your cursor stays where you were typing. While it
 - Preview: it stays for about 4 seconds, longer while your mouse is over it. The X undoes the copy and puts back what was on your clipboard before.
 - Error: click "Try again" to retry with the same recording, or the X to close it.
 
-Hold to talk: you can also hold Ctrl+Alt+D down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go.
+How the shortcut works is up to you (Settings, General tab):
+
+- Press to start, press again to stop.
+- Hold while you talk, let go to stop.
+- Both (the default): a quick tap starts and stops, a longer hold stops when you let go.
 
 Tray icon: Floice lives in a microphone icon next to the clock (you may need to click the small arrow to see it). The icon turns red while you are recording. Right-click it to:
 
+- open Settings (or double-click the icon)
 - copy one of your last 5 transcripts again (Recent)
-- open your history or settings
+- open your history
 - turn Start with Windows on or off
 - quit Floice
 
@@ -82,19 +87,27 @@ Only one copy of Floice runs at a time. If you start it again while it is runnin
 
 ## Settings
 
-Settings are in this file:
+Right-click the mic icon near the clock and choose Settings (or double-click the icon). The settings window has three tabs:
+
+- General: your shortcut (click Change and press the new keys), how the shortcut works, sounds, Start with Windows, and how long the preview stays.
+- Speech: which microphone to use, language (English, or Hinglish with auto detect), fast or most accurate model, filler word and pause clean up, and your own words that Floice should spell correctly.
+- Account: your Groq API key, and buttons to open your history and the config file.
+
+Changes apply as soon as you click Save. No restart needed.
+
+Advanced: every option is also stored in this file, which has a few extra ones like word replacements:
 
     %APPDATA%\Floice\config.json
 
-The easiest way to open it is to right-click the mic icon and choose "Open settings". Change what you want, save, and restart Floice (Quit from the tray, then start it again).
+If you edit the file by hand, restart Floice afterwards (Quit from the tray, then start it again).
 
 All options are listed in the file the first time Floice runs:
 
 | Option | What it does | Default |
 |---|---|---|
 | hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+d |
-| hold_to_talk | Also allow holding the shortcut while you speak, and letting go to stop | true |
-| hold_threshold_seconds | How long a press must be to count as a hold | 0.5 |
+| trigger_mode | "toggle" (press to start and stop), "hold" (hold while you talk) or "both" | both |
+| hold_threshold_seconds | In "both" mode, how long a press must be to count as a hold | 0.5 |
 | sounds | Chimes when recording starts, stops and on errors | true |
 | preview_seconds | How long the preview stays on screen | 4 |
 | api_key | Your Groq key. The GROQ_API_KEY environment variable is used instead if it is set | empty |
@@ -153,7 +166,7 @@ Your API key is stored in plain text in config.json on your computer. Do not sha
 ## Troubleshooting
 
 "The hotkey is already used by another app"
-Another program uses your shortcut (for example the Claude desktop app uses Ctrl+Alt+Space). Change "hotkey" in config.json, for example to "ctrl+alt+f9", and restart Floice.
+Another program uses your shortcut (for example the Claude desktop app uses Ctrl+Alt+Space). Floice opens Settings so you can pick another one: click Change, press the new keys, then Save.
 
 "No speech detected"
 The recording was too short or too quiet. Check that the right microphone is the Windows default, or set "input_device". In a quiet setup you can lower "voice_threshold" to around 150.
@@ -181,6 +194,7 @@ Project layout:
 - floice/config.py: settings and file paths
 - floice/overlay.py: the floating pill and startup card (tkinter + Pillow, never takes focus)
 - floice/tray.py: tray icon and menu
+- floice/settings.py: the settings window (tkinter with the Sun Valley theme)
 - floice/startup.py: Start with Windows (HKCU Run key)
 - floice/sounds.py: start, stop and error chimes
 - tools/poc.py: compares Whisper settings on one recording
