@@ -1,10 +1,10 @@
 # Floice
 
-Voice typing for Windows. Press a shortcut, speak, press it again, and your words are on the clipboard, ready to paste anywhere with Ctrl+V.
+Voice typing for Windows. Press a shortcut, speak, press it again, and your words are pasted where your cursor is. They are also on the clipboard, so you can paste them again anywhere.
 
 Floice works in any app: ChatGPT, Claude, VS Code, Notepad, your browser, chat apps. It understands technical words like React, TypeScript, PostgreSQL and Docker.
 
-By default Floice never types or pastes for you. It only copies the text, and you decide where and when to paste. If you prefer, you can turn on "Paste automatically" in Settings (see below).
+Floice never presses Enter or sends anything. It only pastes the text into the box you are typing in. If you prefer to paste yourself, turn off "Paste automatically" in Settings and Floice will only copy the text.
 
 
 ## How it works
@@ -12,7 +12,7 @@ By default Floice never types or pastes for you. It only copies the text, and yo
 1. Click into any text box.
 2. Press Ctrl+Alt+D and speak. You hear a soft rising chime, and a small pill with a red mic and moving voice bars appears at the bottom of your screen.
 3. Press Ctrl+Alt+D again to stop. You hear a falling chime and the pill says "Transcribing".
-4. After a second or two the text is copied and the pill shows a preview. Press Ctrl+V to paste it.
+4. After a second or two the text is pasted where your cursor is, and the pill shows a preview.
 
 The pill never takes focus, so your cursor stays where you were typing. While it is on screen:
 
@@ -20,7 +20,7 @@ The pill never takes focus, so your cursor stays where you were typing. While it
 - Preview: it stays for about 4 seconds, longer while your mouse is over it. The X undoes the copy and puts back what was on your clipboard before.
 - Error: click "Try again" to retry with the same recording, or the X to close it.
 
-Paste automatically (off by default): turn it on in Settings, General tab, and Floice presses Ctrl+V for you as soon as the text is ready. It pastes into whichever window is active at that moment, so stay in the text box until it appears. The text is still copied to the clipboard as well. Floice never presses Enter, so nothing is sent. Some apps, such as ones running as administrator, ignore pasted keys; then just press Ctrl+V yourself.
+Paste automatically (on by default): Floice presses Ctrl+V for you as soon as the text is ready. It pastes into whichever window is active at that moment, so stay in the text box until it appears. The text is still copied to the clipboard as well. Floice never presses Enter, so nothing is sent. Some apps, such as ones running as administrator, ignore pasted keys; then the pill says "Copied" and you press Ctrl+V yourself. To turn auto-paste off, use Settings, General tab.
 
 How the shortcut works is up to you (Settings, General tab):
 
@@ -110,7 +110,7 @@ All options are listed in the file the first time Floice runs:
 | hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+d |
 | trigger_mode | "toggle" (press to start and stop), "hold" (hold while you talk) or "both" | both |
 | hold_threshold_seconds | In "both" mode, how long a press must be to count as a hold | 0.5 |
-| auto_paste | Paste the text for you (presses Ctrl+V in the active window). The text is still copied too | false |
+| auto_paste | Paste the text for you (presses Ctrl+V in the active window). The text is still copied too | true |
 | sounds | Chimes when recording starts, stops and on errors | true |
 | preview_seconds | How long the preview stays on screen | 4 |
 | api_key | Your Groq key. The GROQ_API_KEY environment variable is used instead if it is set | empty |

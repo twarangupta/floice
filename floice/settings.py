@@ -195,7 +195,7 @@ class SettingsWindow:
 
         self._section(tab, "General")
         self.auto_paste = self._switch(tab, "Paste automatically (Floice presses Ctrl+V for you)",
-                                       self.cfg.get("auto_paste", False))
+                                       self.cfg.get("auto_paste", True))
         self.sounds = self._switch(tab, "Play sounds when recording starts and stops", self.cfg.get("sounds", True))
         self.autostart = self._switch(tab, "Start Floice when Windows starts", startup.is_enabled())
         row = ttk.Frame(tab)

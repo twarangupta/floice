@@ -321,7 +321,7 @@ class Controller:
         self.recent.appendleft(text)
         if self.tray is not None:
             self.tray.refresh()
-        if self.cfg.get("auto_paste", False):
+        if self.cfg.get("auto_paste", True):
             self.ui.show_preview(text, pasted=True)
             threading.Thread(target=self._paste_worker, args=(text,), name="paste", daemon=True).start()
         else:
