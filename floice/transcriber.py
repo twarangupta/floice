@@ -96,13 +96,30 @@ def remove_fillers(text: str, fillers: list[str] | None = None) -> str:
     return " ".join(sentences)
 
 
+def _mixed_case(word: str) -> bool:
+    """True for words like PostgreSQL, GitHub or useEffect (a capital after a lowercase letter).
+    Plain English words such as "react" or "rest" are never touched."""
+    return any(a.islower() and b.isupper() for a, b in zip(word, word[1:]))
+
+
+def fix_vocab_casing(text: str, vocabulary: list[str] | None) -> str:
+    """Restore the exact spelling of mixed-case vocabulary words, e.g. POSTgreSQL -> PostgreSQL."""
+    for word in vocabulary or []:
+        word = (word or "").strip()
+        if word and _mixed_case(word):
+            pattern = r"(?<![\w.])" + re.escape(word) + r"(?![\w])"
+            text = re.sub(pattern, lambda _m, w=word: w, text, flags=re.IGNORECASE)
+    return text
+
+
 def postprocess(text: str, replacements: dict | None = None, strip_stop_phrase: bool = True,
-                fillers: list[str] | None = None) -> str:
+                fillers: list[str] | None = None, vocabulary: list[str] | None = None) -> str:
     text = " ".join((text or "").split())
     if strip_stop_phrase:
         text = _STOP_PHRASE.sub("", text)
     if fillers:
         text = remove_fillers(text, fillers)
+    text = fix_vocab_casing(text, vocabulary)
     for wrong, right in (replacements or {}).items():
         if not wrong or not isinstance(right, str):
             continue
@@ -202,7 +219,7 @@ class Transcriber:
             log.info("Romanized: %r", text)
         fillers = self.cfg.get("filler_words") if self.cfg.get("remove_fillers", True) else None
         return postprocess(text, self.cfg.get("replacements"),
-                           self.cfg.get("strip_stop_phrase", True), fillers)
+                           self.cfg.get("strip_stop_phrase", True), fillers, self.cfg.get("vocabulary"))
 
 
 def validate_key(api_key: str, timeout: float = 15) -> tuple[bool, str]:
