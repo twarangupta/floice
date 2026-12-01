@@ -7,7 +7,7 @@ put events into `events`; the main thread handles them in `handle()` and calls
 
 from __future__ import annotations
 
-import getpass
+import ctypes
 import logging
 import queue
 import sys
@@ -368,35 +368,112 @@ def setup_logging(console: bool) -> None:
     sys.excepthook = excepthook
 
 
-def console_api_key(cfg: dict) -> str:
-    key = config.get_api_key(cfg)
-    if key:
-        return key
+# ---------------------------------------------------------------- startup helpers
+
+HAS_CONSOLE = sys.stdout is not None  # False when started with pythonw (run.bat)
+_instance_mutex = None
+
+
+def say(text: str) -> None:
+    if HAS_CONSOLE:
+        print(text)
+
+
+def show_message(title: str, text: str, error: bool = False) -> None:
+    """A Windows message box, so problems are visible even without a console."""
+    say(text)
+    flags = 0x10 if error else 0x40  # MB_ICONERROR / MB_ICONINFORMATION
+    ctypes.windll.user32.MessageBoxW(None, text, title, flags | 0x10000)  # MB_SETFOREGROUND
+
+
+def already_running() -> bool:
+    """Single instance check with a named mutex."""
+    global _instance_mutex
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    _instance_mutex = kernel32.CreateMutexW(None, False, "Local\\Floice.SingleInstance")
+    return ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+
+
+def ask_api_key(root, cfg: dict) -> str | None:
+    """Small window asking for the Groq key. Checks it with Groq and saves it. None if cancelled."""
+    import tkinter as tk
+    import webbrowser
+
     from .transcriber import validate_key
-    print("No Groq API key found. Get a free one at https://console.groq.com/keys")
-    while True:
-        key = getpass.getpass("Paste your Groq API key (hidden) and press Enter: ").strip()
+
+    result: dict = {"key": None}
+    win = tk.Toplevel(root)
+    win.title("Floice: Groq API key")
+    win.resizable(False, False)
+    win.attributes("-topmost", True)
+    pad = {"padx": 16}
+    font = ("Segoe UI", 10)
+
+    tk.Label(win, text="Floice needs a free Groq API key to turn speech into text.",
+             font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(16, 4), **pad)
+    link = tk.Label(win, text="Get one at console.groq.com/keys", fg="#2563eb", cursor="hand2", font=font)
+    link.pack(anchor="w", **pad)
+    link.bind("<Button-1>", lambda _e: webbrowser.open("https://console.groq.com/keys"))
+    tk.Label(win, text="Paste it here (it is saved on this PC only):", font=font).pack(anchor="w", pady=(12, 4), **pad)
+    entry = tk.Entry(win, show="\u2022", width=52, font=font)
+    entry.pack(anchor="w", **pad)
+    status = tk.Label(win, text="", fg="#b91c1c", font=font)
+    status.pack(anchor="w", pady=(6, 0), **pad)
+    buttons = tk.Frame(win)
+    buttons.pack(anchor="e", pady=(8, 16), padx=16)
+
+    def save(_event=None):
+        key = entry.get().strip()
         if not key:
-            sys.exit("No key given.")
+            status.config(text="Please paste your key first.")
+            return
+        status.config(text="Checking the key with Groq...", fg="#555555")
+        win.update()
         ok, msg = validate_key(key)
-        if ok:
-            cfg["api_key"] = key
-            config.save_config(cfg)
-            print(f"Key saved to {config.CONFIG_PATH}")
-            return key
-        print(f"That key did not work: {msg}")
+        if not ok:
+            status.config(text=f"That key did not work: {msg}", fg="#b91c1c")
+            return
+        cfg["api_key"] = key
+        config.save_config(cfg)
+        result["key"] = key
+        win.destroy()
+
+    tk.Button(buttons, text="Cancel", width=10, command=win.destroy).pack(side="right", padx=(8, 0))
+    tk.Button(buttons, text="Save", width=10, command=save, default="active").pack(side="right")
+    entry.bind("<Return>", save)
+    win.protocol("WM_DELETE_WINDOW", win.destroy)
+    win.update_idletasks()
+    x = (win.winfo_screenwidth() - win.winfo_width()) // 2
+    y = (win.winfo_screenheight() - win.winfo_height()) // 3
+    win.geometry(f"+{x}+{y}")
+    win.focus_force()
+    entry.focus_set()
+    root.wait_window(win)
+    return result["key"]
 
 
 def main() -> None:
-    setup_logging(console=True)
+    setup_logging(console=HAS_CONSOLE)
+    if already_running():
+        show_message("Floice", "Floice is already running. Look for the mic icon near the clock.")
+        return
+
     from .overlay import Overlay, enable_dpi_awareness
     enable_dpi_awareness()  # before Tk is created
     cfg = config.load_config()
-    api_key = console_api_key(cfg)
 
     import tkinter as tk
     root = tk.Tk()
     root.title("Floice")
+    root.withdraw()
+
+    api_key = config.get_api_key(cfg) or ask_api_key(root, cfg)
+    if not api_key:
+        say("No API key, quitting.")
+        root.destroy()
+        return
+
     controller = Controller(cfg, api_key, ui=None)
     overlay = Overlay(
         root,
@@ -405,10 +482,10 @@ def main() -> None:
         on_retry=lambda: controller.post("retry"),
         preview_seconds=float(cfg.get("preview_seconds") or 4),
     )
-    controller.ui = MultiUI(overlay, ConsoleUI())
+    controller.ui = MultiUI(overlay, ConsoleUI()) if HAS_CONSOLE else overlay
 
-    print(f"Settings file: {config.CONFIG_PATH}")
-    print(f"Shortcut from settings: {cfg['hotkey']}")
+    say(f"Settings file: {config.CONFIG_PATH}")
+    say(f"Shortcut from settings: {cfg['hotkey']}")
     log.info("Starting with hotkey %s, settings %s", cfg["hotkey"], config.CONFIG_PATH)
     try:
         hotkey = HotkeyListener(
@@ -420,7 +497,8 @@ def main() -> None:
     except HotkeyError as exc:
         log.error("%s", exc)
         root.destroy()
-        sys.exit(str(exc))
+        show_message("Floice", f"{exc}\n\nSettings file:\n{config.CONFIG_PATH}", error=True)
+        return
 
     from .tray import Tray
     tray = Tray(controller, cfg["hotkey"])
@@ -451,16 +529,17 @@ def main() -> None:
             else:
                 root.after(30, pump)
 
-    print(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
-    print("or hold it down while you speak and let go to stop.")
-    print("Quit with Ctrl+C here or from the tray icon.")
+    say(f"Floice is running. Tap {cfg['hotkey']} to start and again to stop,")
+    say("or hold it down while you speak and let go to stop.")
+    say("Quit with Ctrl+C here or from the tray icon.")
     root.after(30, pump)
     try:
         root.mainloop()
     except KeyboardInterrupt:
         pass
     finally:
-        print("Quitting.")
+        say("Quitting.")
+        log.info("Quitting")
         controller.recorder.abort()
         hotkey.stop()
         tray.stop()
