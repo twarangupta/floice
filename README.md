@@ -1,6 +1,6 @@
 # Floice
 
-Voice typing for Windows. Press Ctrl+Alt+D, speak, press it again, and your words are pasted where your cursor is.
+Voice typing for Windows. Hold Ctrl+Alt+D, speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
 
@@ -19,10 +19,12 @@ Prefer no install? Download the portable Floice.exe from the same page and run i
 ## Use
 
 1. Click into any text box.
-2. Press Ctrl+Alt+D and speak. A small pill with a red mic appears at the bottom of the screen.
-3. Press Ctrl+Alt+D again. Your text is pasted, and also copied to the clipboard.
+2. Hold down Ctrl+Alt+D and speak. A small pill with a red mic appears at the bottom of the screen.
+3. Let go. Your text is pasted into the text box, and also copied to the clipboard.
 
-You can also hold the shortcut while you talk and let go to stop. Floice never presses Enter, so nothing gets sent.
+Floice never presses Enter, so you can check the text before you send it.
+
+Ctrl+Alt+D is just the default. To use a different shortcut, open Settings, click Change next to the shortcut, and press the keys you want. If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
 
 Floice removes "um" and "uh", shortens long pauses, and fixes common tech word mistakes (for example "clod" becomes Claude). Every transcript is saved to a history file.
 
@@ -33,7 +35,7 @@ The mic icon near the clock is the menu: Settings, recent transcripts, history, 
 
 Right-click the mic icon and choose Settings. You can change:
 
-- the shortcut and whether you tap it, hold it, or both
+- the shortcut (default Ctrl+Alt+D) and how it works: hold to talk (default), tap to start and stop, or both
 - auto paste, sounds, Start with Windows, and the theme (dark, light or match Windows)
 - microphone, language (English, or auto detect for Hinglish), and fast or most accurate model
 - your own words that Floice should always spell correctly

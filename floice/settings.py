@@ -342,7 +342,7 @@ class SettingsWindow:
         self.change_btn.pack(side="left")
         self.hotkey_hint = self._label(page, "", "desc")
         self.hotkey_hint.pack(anchor="w")
-        mode_now = next((label for v, label in MODES if v == self.cfg.get("trigger_mode", "both")), MODES[2][1])
+        mode_now = next((label for v, label in MODES if v == self.cfg.get("trigger_mode", "hold")), MODES[1][1])
         self.mode = self._choice(page, "How it works", "",
                                  [label for _v, label in MODES], mode_now, width=30)
 

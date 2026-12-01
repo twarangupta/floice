@@ -209,8 +209,8 @@ class Controller:
 
     @property
     def trigger_mode(self) -> str:
-        mode = self.cfg.get("trigger_mode", "both")
-        return mode if mode in config.TRIGGER_MODES else "both"
+        mode = self.cfg.get("trigger_mode", "hold")
+        return mode if mode in config.TRIGGER_MODES else "hold"
 
     def on_press(self) -> None:
         """A press starts recording; in toggle and both modes a press while recording stops it."""
