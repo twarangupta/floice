@@ -137,6 +137,22 @@ def short_mic_name(name: str, limit: int = 28) -> str:
     return name if len(name) <= limit else name[:limit - 1] + "…"
 
 
+MIN_THRESHOLD = 60  # never treat sound quieter than this as speech
+
+
+def voice_threshold_for(rms: list[float], ceiling: float) -> float:
+    """The loudness that counts as speech for this recording.
+
+    Measured from the recording itself: a bit above its quietest moments (the
+    background noise), but never above `ceiling` (the voice_threshold setting).
+    So a quiet laptop mic or soft speech still counts, without a setting to tune."""
+    if not rms:
+        return ceiling
+    ordered = sorted(rms)
+    floor = ordered[len(ordered) // 10]  # the quietest 10 % is background noise
+    return max(MIN_THRESHOLD, min(ceiling, floor * 3.0))
+
+
 class MicChooser:
     """Automatic microphone: a mic connected while Floice runs (headphones, earbuds,
     a USB mic) is used right away; when it is gone, the system default is used again.
@@ -184,6 +200,7 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0          # 0..1 for the level bar
         self.heard_voice = False
+        self._quietest = float("inf")
         self.device_name = ""
 
     @property
@@ -212,6 +229,7 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0
         self.heard_voice = False
+        self._quietest = float("inf")
         refresh_devices()
         device = resolve_device(self.chooser.choose(self.device))
         try:
@@ -264,7 +282,9 @@ class Recorder:
             # Map roughly -60 dBFS..0 dBFS to 0..1 for a lively level bar.
             db = 20 * math.log10(max(rms, 1.0) / 32768.0)
             self.level = min(1.0, max(0.0, (db + 60) / 60))
-            if rms >= self.voice_threshold:
+            self._quietest = min(self._quietest, rms)
+            live = max(MIN_THRESHOLD, min(self.voice_threshold, self._quietest * 3.0))
+            if rms >= live:
                 self.heard_voice = True
                 self._last_voice_frame = self._frames
 
@@ -287,12 +307,14 @@ class Recorder:
         if not chunks:
             return Recording(wav=b"", duration=0.0, heard_voice=False)
         duration = sum(len(c) for c in chunks) / SAMPLE_RATE
+        threshold = voice_threshold_for(rms, self.voice_threshold)
+        self.heard_voice = any(r >= threshold for r in rms)
         if self.trim_silence and self.heard_voice:
-            pcm = compress_silence(chunks, rms, self.voice_threshold, self.max_pause_seconds)
+            pcm = compress_silence(chunks, rms, threshold, self.max_pause_seconds)
         else:
             pcm = np.concatenate(chunks).astype(np.int16)
-        log.info("Recording stopped: %.1f s (%.1f s sent), voice=%s",
-                 duration, len(pcm) / SAMPLE_RATE, self.heard_voice)
+        log.info("Recording stopped: %.1f s (%.1f s sent), voice=%s, threshold=%.0f",
+                 duration, len(pcm) / SAMPLE_RATE, self.heard_voice, threshold)
         return Recording(wav=to_wav(pcm.tobytes()), duration=duration, heard_voice=self.heard_voice)
 
     def abort(self) -> None:

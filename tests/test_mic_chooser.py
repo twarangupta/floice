@@ -26,3 +26,12 @@ def test_short_mic_name():
     assert recorder.short_mic_name("Headset (realme Buds T310)") == "realme Buds T310"
     assert recorder.short_mic_name("Microphone Array (Realtek(R) Audio)") == "Realtek(R) Audio"
     assert recorder.short_mic_name("Built-in Microphone") == "Built-in Microphone"
+
+
+def test_voice_threshold_adapts_to_quiet_mics():
+    quiet_room = [20.0] * 10 + [150.0] * 10   # soft speech on a quiet mic
+    assert recorder.voice_threshold_for(quiet_room, 300) == 60
+    assert any(r >= recorder.voice_threshold_for(quiet_room, 300) for r in quiet_room[10:])
+    noisy_room = [200.0] * 10 + [900.0] * 10  # background noise stays below the bar
+    assert recorder.voice_threshold_for(noisy_room, 300) == 300
+    assert recorder.voice_threshold_for([], 300) == 300
