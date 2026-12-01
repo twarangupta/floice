@@ -18,7 +18,7 @@ LOG_PATH = APP_DIR / "floice.log"
 
 DEFAULTS: dict = {
     # Global shortcut. Modifiers: ctrl, alt, shift, win. Key: a-z, 0-9, f1-f24, space, etc.
-    "hotkey": "ctrl+alt+space",
+    "hotkey": "ctrl+alt+d",
     # Tap the hotkey to start and again to stop. With hold_to_talk on, you can also hold it
     # down while speaking and let go to stop (a hold counts after hold_threshold_seconds).
     "hold_to_talk": True,
