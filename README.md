@@ -6,15 +6,23 @@ Floice works in any app: ChatGPT, Claude, VS Code, Notepad, your browser, chat a
 
 Floice never types or pastes for you. It only copies the text. You decide where and when to paste.
 
-> Status: early version. Dictation, clipboard and history work today. The floating on-screen overlay, the tray icon and the one-click .exe are coming next.
+> Status: early version. Dictation, clipboard, history, sounds and the tray icon work today. The floating on-screen overlay and the one-click .exe are coming next.
 
 
 ## How it works
 
 1. Click into any text box.
-2. Press Ctrl+Alt+Space and speak.
-3. Press Ctrl+Alt+Space again to stop.
+2. Press Ctrl+Alt+Space and speak. You hear a short rising beep and the tray icon turns red.
+3. Press Ctrl+Alt+Space again to stop. You hear a falling beep.
 4. After a second or two the text is copied. Press Ctrl+V to paste it.
+
+Hold to talk: you can also hold Ctrl+Alt+Space down while you speak and let go when you are done. A quick tap starts and stops, a hold stops when you let go. Holding the shortcut does not type a space into your app, because Windows keeps registered shortcuts for Floice.
+
+Tray icon: Floice shows a microphone icon next to the clock (you may need to click the small arrow to see it). Right-click it to:
+
+- copy one of your last 5 transcripts again (Recent)
+- open your history or settings
+- quit Floice
 
 Filler sounds like "um" and "uh" are removed, long pauses are cut out, and if you end with "stop listening" those words are dropped.
 
@@ -52,7 +60,7 @@ Double-click run_debug.bat. A console window opens.
 
 The first time, Floice asks for your Groq API key. Paste it with a right-click and press Enter. Nothing shows while you paste, which is normal. Floice checks the key and saves it, so it will not ask again.
 
-When you see "Floice is running", press Ctrl+Alt+Space anywhere to start dictating. To quit, press Ctrl+C in the console window.
+When you see "Floice is running", press Ctrl+Alt+Space anywhere to start dictating. To quit, use Quit in the tray icon menu, or press Ctrl+C in the console window.
 
 
 ## Settings
@@ -68,6 +76,9 @@ All options are listed in the file the first time Floice runs:
 | Option | What it does | Default |
 |---|---|---|
 | hotkey | The shortcut. Use ctrl, alt, shift, win plus a key, for example "ctrl+alt+f9" | ctrl+alt+space |
+| hold_to_talk | Also allow holding the shortcut while you speak, and letting go to stop | true |
+| hold_threshold_seconds | How long a press must be to count as a hold | 0.5 |
+| sounds | Beeps when recording starts, stops and on errors | true |
 | api_key | Your Groq key. The GROQ_API_KEY environment variable is used instead if it is set | empty |
 | model | whisper-large-v3-turbo (fast) or whisper-large-v3 (slower, sometimes more accurate) | whisper-large-v3-turbo |
 | language | "en" for English. Empty means auto detect | en |
@@ -149,6 +160,8 @@ Project layout:
 - floice/recorder.py: microphone recording and silence trimming
 - floice/transcriber.py: Groq calls and text cleanup
 - floice/config.py: settings and file paths
+- floice/tray.py: tray icon and menu
+- floice/sounds.py: start, stop and error beeps
 - tools/poc.py: compares Whisper settings on one recording
 
 Run from source with a console:
