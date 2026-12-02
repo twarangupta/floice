@@ -92,3 +92,15 @@ def test_trigger_modes(appdata, mode, after_tap, after_hold):
     c.handle(("hotkey",))
     c.handle(("hotkey_release", 1.5))
     assert c.state == after_hold
+
+
+def test_old_preview_default_moves_to_new(tmp_path, monkeypatch):
+    import json
+    from floice import config
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(json.dumps({"preview_seconds": 4, "hotkey": "shift+x"}))
+    cfg = config.load_config()
+    assert cfg["preview_seconds"] == 2.5 and cfg["hotkey"] == "shift+x"
+    (tmp_path / "config.json").write_text(json.dumps({"preview_seconds": 4, "auto_enter": False}))
+    assert config.load_config()["preview_seconds"] == 4  # chosen in 0.3.0 or later: kept

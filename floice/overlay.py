@@ -112,10 +112,10 @@ class Frame:
 
 class Overlay:
     def __init__(self, root: tk.Tk, on_cancel: Callable[[], None], on_undo: Callable[[], None],
-                 on_retry: Callable[[], None], preview_seconds: float = 4.0):
+                 on_retry: Callable[[], None], preview_seconds: float = 2.5):
         self.root = root
         self.on_cancel, self.on_undo, self.on_retry = on_cancel, on_undo, on_retry
-        self.preview_seconds = float(preview_seconds or 4)
+        self.preview_seconds = float(preview_seconds or 2.5)
         self.s = max(1.0, root.winfo_fpixels("1i") / 96.0)
 
         self.window = system.OverlayWindow(root, _hex(COL["key"]))

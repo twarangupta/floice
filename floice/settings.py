@@ -26,7 +26,7 @@ MODES = [
 APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", MATCH_SYSTEM_LABEL)]
 LANGUAGES = [("en", "English"), ("", "Hinglish or other (auto detect)")]
 MODELS = [("whisper-large-v3-turbo", "Fast (recommended)"), ("whisper-large-v3", "Most accurate")]
-PREVIEW = [2, 3, 4, 5, 6, 8, 10]
+PREVIEW = [1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
 DEFAULT_MIC = DEFAULT_MIC_LABEL
 
 MOD_KEYS = {
@@ -363,9 +363,9 @@ class SettingsWindow:
                                    self.cfg.get("sounds", True))
         self.autostart = self._toggle(page, STARTUP_LABEL, "Starts by itself when you log in.",
                                       startup.is_enabled())
-        seconds = int(float(self.cfg.get("preview_seconds") or 4))
+        seconds = float(self.cfg.get("preview_seconds") or 2.5)
         self.preview = self._choice(page, "Preview time", "How long the text stays on screen.",
-                                    [f"{n} seconds" for n in PREVIEW], f"{seconds} seconds", width=12)
+                                    [f"{n:g} seconds" for n in PREVIEW], f"{seconds:g} seconds", width=12)
 
         self._group(page, "Appearance")
         look_now = next((label for v, label in APPEARANCE if v == self.cfg.get("theme", "dark")), "Dark")
@@ -563,7 +563,7 @@ class SettingsWindow:
         new["auto_paste"] = bool(self.auto_paste.get())
         new["auto_enter"] = bool(self.auto_enter.get()) and new["auto_paste"]
         try:
-            new["preview_seconds"] = int(self.preview.get().split()[0])
+            new["preview_seconds"] = float(self.preview.get().split()[0])
         except (ValueError, IndexError):
             pass
         mic = self.mic.get()

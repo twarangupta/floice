@@ -802,7 +802,7 @@ class Runtime:
         rec.voice_threshold = int(new.get("voice_threshold") or 300)
         rec.trim_silence = bool(new.get("trim_silence", True))
         rec.max_pause_seconds = float(new.get("max_pause_seconds") or 0.6)
-        self.overlay.preview_seconds = float(new.get("preview_seconds") or 4)
+        self.overlay.preview_seconds = float(new.get("preview_seconds") or 2.5)
         self.apply_theme(new.get("theme", "dark"))
         if self.tray is not None:
             self.tray.set_hotkey(new["hotkey"])
@@ -869,7 +869,7 @@ def main() -> None:
         on_cancel=lambda: controller.post("cancel"),
         on_undo=lambda: controller.post("undo"),
         on_retry=lambda: controller.post("retry"),
-        preview_seconds=float(cfg.get("preview_seconds") or 4),
+        preview_seconds=float(cfg.get("preview_seconds") or 2.5),
     )
     controller.ui = MultiUI(overlay, ConsoleUI()) if HAS_CONSOLE else overlay
     runtime = Runtime(root, cfg, controller, overlay)

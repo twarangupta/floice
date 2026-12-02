@@ -60,7 +60,7 @@ The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, re
 Right-click the mic icon (click it on a Mac) and choose Settings. On a Mac you can also open Floice again from Applications while it runs. You can change:
 
 - the shortcut (default Right Ctrl, or Right Option on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
-- auto paste, pressing Enter after pasting (off by default), sounds, start at login, and the theme (dark, light or match the system)
+- auto paste, pressing Enter after pasting (off by default), how long the text stays on screen (2.5 seconds by default), sounds, start at login, and the theme (dark, light or match the system)
 - microphone (Automatic switches to headphones or earbuds when you connect them), language (English, or auto detect for Hinglish), and fast or most accurate model
 - your own words that Floice should always spell correctly
 - your Groq API key

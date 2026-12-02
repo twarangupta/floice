@@ -88,7 +88,7 @@ DEFAULTS: dict = {
     # Mic level (0 to 32767) that counts as speech. Raise it if background noise counts as voice.
     "voice_threshold": 300,
     # How long the preview stays on screen, in seconds.
-    "preview_seconds": 4,
+    "preview_seconds": 2.5,
     # Seconds to wait for Groq before giving up.
     "request_timeout": 30,
 }
@@ -133,6 +133,12 @@ def load_config() -> dict:
         changed = True
     if user.get("trigger_mode") not in (None, *TRIGGER_MODES):
         user["trigger_mode"] = "hold"
+        changed = True
+
+    # Before 0.3.0 the preview stayed 4 seconds by default; it is 2.5 now. Settings from
+    # before 0.3.0 (no "auto_enter" yet) that still have the old default get the new one.
+    if "auto_enter" not in user and user.get("preview_seconds") == 4:
+        user["preview_seconds"] = 2.5
         changed = True
 
     cfg = copy.deepcopy(DEFAULTS)
