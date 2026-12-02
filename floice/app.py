@@ -22,7 +22,7 @@ import pyperclip
 from . import config
 from .hotkey import HotkeyError, HotkeyListener
 from .platforms import IS_MAC, PASTE_KEYS, SETTINGS_HOW, THIS_COMPUTER, TRAY_PLACE, pretty_hotkey, system
-from .recorder import Recorder, RecorderError, Recording
+from .recorder import Recorder, RecorderError, Recording, default_mic_name, short_mic_name
 from .sounds import Sounds
 from .transcriber import TranscribeError, Transcriber
 
@@ -97,7 +97,7 @@ class ConsoleUI:
         sys.stdout.write("\r" + text.ljust(70) + "\n")
         sys.stdout.flush()
 
-    def show_listening(self) -> None:
+    def show_listening(self, mic: str = "") -> None:
         self._line("Listening... (press the hotkey again to stop)")
 
     def update_listening(self, elapsed: float, level: float) -> None:
@@ -155,6 +155,8 @@ class Controller:
             max_pause_seconds=float(cfg.get("max_pause_seconds") or 0.6),
         )
         self._transcriber: Transcriber | None = None
+        self._last_mic = ""
+        self._watcher = None
         self._job = 0
         self.last_audio: Recording | None = None   # kept for retry after an error
         self.previous_clipboard: str | None = None  # for undo
@@ -174,7 +176,14 @@ class Controller:
         kind = event[0]
         if kind == "hotkey":
             self.on_press()
+        elif kind == "hotkey_interrupt":
+            # Another key was pressed while recording (or a one-key shortcut was used in a
+            # combination like Alt+Tab): drop the recording quietly, nothing is pasted.
+            if self.state == RECORDING:
+                log.info("Another key pressed, recording cancelled")
+                self.cancel()
         elif kind == "hotkey_release":
+            self._watch_keys(False)  # other keys only cancel while the shortcut is held
             self.on_release(event[1])
         elif kind == "paste_failed":
             if self.last_text == event[1]:
@@ -257,14 +266,40 @@ class Controller:
             return
         self.state = RECORDING
         self._set_tray_recording(True)
+        self._watch_keys(True)
         try:
             from .paste import remember_target
             remember_target()  # before our pill appears
         except Exception:
             log.debug("Could not remember the paste target", exc_info=True)
-        self.ui.show_listening()
+        mic = short_mic_name(getattr(self.recorder, "device_name", ""))
+        if mic and self._last_mic and mic != self._last_mic:
+            log.info("Microphone changed to %s", mic)
+        self._last_mic = mic
+        self.ui.show_listening(mic)
+        if self.tray is not None:
+            self.tray.set_mic(mic)
+
+    def _watch_keys(self, on: bool) -> None:
+        """While the shortcut is held, any other key (not a modifier, not the shortcut)
+        cancels the recording. Starts with the recording, stops when the shortcut is let go."""
+        watcher, self._watcher = self._watcher, None
+        if watcher is not None:
+            try:
+                watcher.stop()
+            except Exception:
+                log.debug("Could not stop the key watch", exc_info=True)
+        if on:
+            try:
+                from .hotkey import KeyWatcher
+                self._watcher = KeyWatcher(self.cfg["hotkey"], lambda: self.post("hotkey_interrupt"))
+                self._watcher.start()
+            except Exception:
+                log.debug("Could not watch keys while recording", exc_info=True)
+                self._watcher = None
 
     def cancel(self) -> None:
+        self._watch_keys(False)
         if self.state == RECORDING:
             self.recorder.abort()
             self.state = IDLE
@@ -272,6 +307,7 @@ class Controller:
             self.ui.hide()
 
     def stop_and_transcribe(self) -> None:
+        self._watch_keys(False)
         rec = self.recorder.stop()
         self.state = IDLE
         self._set_tray_recording(False)
@@ -341,10 +377,14 @@ class Controller:
             self.ui.show_preview(text)
 
     def _paste_worker(self, text: str) -> None:
-        from .paste import paste_now
+        from .paste import paste_now, press_enter
         ok = paste_now()
         if not ok:
             self.post("paste_failed", text)
+        elif self.cfg.get("auto_enter", False):
+            time.sleep(0.12)  # let the app take in the pasted text first
+            if press_enter():
+                log.info("Auto Enter pressed")
 
     def _on_failed(self, job: int, message: str) -> None:
         if job != self._job:
@@ -731,6 +771,7 @@ class Runtime:
             combo,
             lambda: self.controller.post("hotkey"),
             on_release=lambda held: self.controller.post("hotkey_release", held),
+            on_interrupt=lambda: self.controller.post("hotkey_interrupt"),
         )
 
     def start_hotkey(self, combo: str) -> None:
@@ -784,7 +825,7 @@ class Runtime:
         rec.voice_threshold = int(new.get("voice_threshold") or 300)
         rec.trim_silence = bool(new.get("trim_silence", True))
         rec.max_pause_seconds = float(new.get("max_pause_seconds") or 0.6)
-        self.overlay.preview_seconds = float(new.get("preview_seconds") or 4)
+        self.overlay.preview_seconds = float(new.get("preview_seconds") or 2.5)
         self.apply_theme(new.get("theme", "dark"))
         if self.tray is not None:
             self.tray.set_hotkey(new["hotkey"])
@@ -851,7 +892,7 @@ def main() -> None:
         on_cancel=lambda: controller.post("cancel"),
         on_undo=lambda: controller.post("undo"),
         on_retry=lambda: controller.post("retry"),
-        preview_seconds=float(cfg.get("preview_seconds") or 4),
+        preview_seconds=float(cfg.get("preview_seconds") or 2.5),
     )
     controller.ui = MultiUI(overlay, ConsoleUI()) if HAS_CONSOLE else overlay
     runtime = Runtime(root, cfg, controller, overlay)
@@ -907,7 +948,9 @@ def main() -> None:
 
         root.after(1500, wait_for_permission)
     else:
-        overlay.show_startup(cfg["hotkey"])
+        start_mic = short_mic_name(cfg.get("input_device") or default_mic_name())
+        overlay.show_startup(cfg["hotkey"], start_mic)
+        tray.set_mic(start_mic)
         if runtime.hotkey is None:
             runtime.open_settings()
     if cfg.get("check_updates", True):

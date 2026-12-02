@@ -74,7 +74,7 @@ Changes are merged into dev first, then into main after they have been tried on 
 ## Guidelines
 
 - Keep Floice light: no accounts, servers, databases, Electron or Qt.
-- Floice must never press Enter or submit anything for the user. Auto paste only presses Ctrl+V.
+- Floice must never press Enter or submit anything unless the user turned on "Press Enter after pasting" (off by default). Auto paste only presses Ctrl+V (Cmd+V on a Mac).
 - The overlay must never take keyboard focus.
 - Never log or store API keys anywhere except config.json.
 - User-facing text and docs: plain, simple language, sentence case.

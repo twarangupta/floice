@@ -31,7 +31,7 @@ OS_NAME = "macOS" if IS_MAC else "Windows"
 PASTE_KEYS = "Cmd+V" if IS_MAC else "Ctrl+V"
 STARTUP_LABEL = "Open at login" if IS_MAC else "Start with Windows"
 MATCH_SYSTEM_LABEL = "Match macOS" if IS_MAC else "Match Windows"
-DEFAULT_MIC_LABEL = "System default" if IS_MAC else "Windows default"
+DEFAULT_MIC_LABEL = "Automatic (new headset, else default)"
 THIS_COMPUTER = "this Mac" if IS_MAC else "this PC"
 TRAY_PLACE = "in the menu bar at the top of the screen" if IS_MAC else "near the clock"
 SETTINGS_HOW = ("click the mic icon in the menu bar, or open Floice again from Applications" if IS_MAC
@@ -46,6 +46,38 @@ _MOD_LABELS = (
 )
 MODIFIER_ORDER = ("ctrl", "alt", "shift", "cmd") if IS_MAC else ("ctrl", "alt", "shift", "win")
 
+# One key on its own as the shortcut: one side of a modifier (hold Right Ctrl and talk),
+# or a key nobody types with (F-keys, Caps Lock).
+SIDE_KEYS = (("lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift", "lcmd", "rcmd") if IS_MAC
+             else ("lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift", "lwin", "rwin"))
+BARE_KEYS = frozenset({f"f{i}" for i in range(1, 21)} if IS_MAC
+                      else {f"f{i}" for i in range(1, 25)} | {"capslock", "scrolllock", "pause", "insert"})
+_SOLO_LABELS = (
+    {"lctrl": "Left Control", "rctrl": "Right Control", "lalt": "Left Option", "ralt": "Right Option",
+     "lshift": "Left Shift", "rshift": "Right Shift", "lcmd": "Left Command", "rcmd": "Right Command"}
+    if IS_MAC else
+    {"lctrl": "Left Ctrl", "rctrl": "Right Ctrl", "lalt": "Left Alt", "ralt": "Right Alt",
+     "lshift": "Left Shift", "rshift": "Right Shift", "lwin": "Left Win", "rwin": "Right Win",
+     "capslock": "Caps Lock", "scrolllock": "Scroll Lock"}
+)
+# Extra mouse buttons that can be the shortcut (never the left or right button).
+MOUSE_BUTTONS = ("mouse3", "mouse4", "mouse5")  # middle (wheel click), side Back, side Forward
+_SOLO_LABELS.update({"mouse3": "Middle mouse button", "mouse4": "Mouse Back button",
+                     "mouse5": "Mouse Forward button"})
+DEFAULT_HOTKEY = "ralt" if IS_MAC else "lalt"  # Right Option on a Mac, Left Alt on Windows
+
+
+def solo_key(hotkey: str) -> str | None:
+    """The key name if the shortcut is one key on its own ('rctrl', 'f8'), else None."""
+    t = (hotkey or "").strip().lower().replace(" ", "")
+    if t and "+" not in t and (t in SIDE_KEYS or t in BARE_KEYS or t in MOUSE_BUTTONS):
+        return t
+    return None
+
+
+def is_mouse(hotkey: str) -> bool:
+    return solo_key(hotkey) in MOUSE_BUTTONS
+
 
 def pretty_hotkey(hotkey: str, sep: str = "+") -> str:
     """'ctrl+alt+d' -> 'Ctrl+Alt+D' (Windows) or 'Control+Option+D' (Mac)."""
@@ -54,7 +86,7 @@ def pretty_hotkey(hotkey: str, sep: str = "+") -> str:
         p = p.strip().lower()
         if not p:
             continue
-        parts.append(_MOD_LABELS.get(p) or (p.capitalize() if len(p) > 1 else p.upper()))
+        parts.append(_SOLO_LABELS.get(p) or _MOD_LABELS.get(p) or (p.capitalize() if len(p) > 1 else p.upper()))
     return sep.join(parts)
 
 

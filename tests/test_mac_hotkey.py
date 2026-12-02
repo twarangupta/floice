@@ -48,3 +48,54 @@ def test_key_recorder():
     esc = m.KeyRecorder()
     esc._on_key("down", m.ESCAPE, 0, False)
     assert esc.result == ("cancel", None)
+
+
+def test_right_option_alone():
+    import time
+    assert m.parse_hotkey("ralt") == (0, 61)
+    events = []
+    listener = m.HotkeyListener("ralt", lambda: events.append("press"),
+                                on_release=lambda held: events.append("release"),
+                                on_interrupt=lambda: events.append("interrupt"))
+    right_option = 0x40 | m.OPTION
+    assert not listener._on_key("flags", 61, right_option, False)  # never swallowed
+    time.sleep(0.2)
+    listener._on_key("flags", 61, 0, False)
+    assert events == ["press", "release"]
+    events.clear()
+    listener._on_key("flags", 61, right_option, False)
+    listener._on_key("down", 8, right_option, False)  # Right Option+C: not dictation
+    listener._on_key("flags", 61, 0, False)
+    time.sleep(0.2)
+    assert events == []
+
+
+def test_recorder_captures_one_modifier():
+    rec = m.KeyRecorder()
+    rec._on_key("flags", 61, 0x40 | m.OPTION, False)
+    rec._on_key("flags", 61, 0, False)
+    assert rec.result == ("ok", "ralt")
+    rec = m.KeyRecorder()
+    rec._on_key("flags", 61, 0x40 | m.OPTION, False)
+    rec._on_key("down", 2, m.OPTION, False)  # Option+D instead
+    assert rec.result == ("ok", "alt+d")
+
+
+def test_mouse_side_button():
+    import time
+    assert m.parse_hotkey("mouse4") == (0, 3)
+    events = []
+    listener = m.HotkeyListener("mouse4", lambda: events.append("press"),
+                                on_release=lambda held: events.append("release"))
+    assert listener._on_key("mdown", 3, 0, False)        # swallowed: no "Back" in the browser
+    time.sleep(0.05)
+    assert listener._on_key("mup", 3, 0, False)
+    assert not listener._on_key("mdown", 2, 0, False)    # middle button is not the shortcut
+    assert not listener._on_key("down", 3, 0, False)     # the F key (code 3) is not the mouse
+    assert events == ["press", "release"]
+
+
+def test_recorder_captures_mouse_button():
+    rec = m.KeyRecorder()
+    assert rec._on_key("mdown", 4, 0, False)
+    assert rec.result == ("ok", "mouse5")

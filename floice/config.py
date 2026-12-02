@@ -8,7 +8,7 @@ import json
 import logging
 import os
 
-from .platforms import system
+from .platforms import DEFAULT_HOTKEY, system
 
 log = logging.getLogger(__name__)
 
@@ -19,8 +19,9 @@ HISTORY_PATH = APP_DIR / "history.txt"
 LOG_PATH = APP_DIR / "floice.log"
 
 DEFAULTS: dict = {
-    # Global shortcut. Modifiers: ctrl, alt (Option on a Mac), shift, win (cmd on a Mac). Key: a-z, 0-9, f1-f24, space, etc.
-    "hotkey": "ctrl+alt+d",
+    # Global shortcut. One key on its own: rctrl, ralt, rshift, lctrl... (Right Option is ralt on a Mac),
+    # f1-f24 or capslock. Or a combination: ctrl, alt (Option), shift, win (cmd) plus a key, like ctrl+alt+d.
+    "hotkey": DEFAULT_HOTKEY,
     # How the shortcut works:
     #   "toggle": press to start, press again to stop
     #   "hold":   hold it down while you talk, let go to stop
@@ -31,6 +32,9 @@ DEFAULTS: dict = {
     # Paste the text for you (presses Ctrl+V, or Cmd+V on a Mac, in the active window). The text is still
     # copied to the clipboard too. Turn off to only copy and paste yourself.
     "auto_paste": True,
+    # Press Enter after pasting, for example to send a chat message. Off by default.
+    # Only happens when the paste itself worked.
+    "auto_enter": False,
     # Look of Floice: "dark", "light" or "system" (match Windows or macOS).
     "theme": "dark",
     # Short beeps when recording starts and stops, and on errors.
@@ -84,7 +88,7 @@ DEFAULTS: dict = {
     # Mic level (0 to 32767) that counts as speech. Raise it if background noise counts as voice.
     "voice_threshold": 300,
     # How long the preview stays on screen, in seconds.
-    "preview_seconds": 4,
+    "preview_seconds": 2.5,
     # Seconds to wait for Groq before giving up.
     "request_timeout": 30,
 }
@@ -129,6 +133,12 @@ def load_config() -> dict:
         changed = True
     if user.get("trigger_mode") not in (None, *TRIGGER_MODES):
         user["trigger_mode"] = "hold"
+        changed = True
+
+    # Before 0.3.0 the preview stayed 4 seconds by default; it is 2.5 now. Settings from
+    # before 0.3.0 (no "auto_enter" yet) that still have the old default get the new one.
+    if "auto_enter" not in user and user.get("preview_seconds") == 4:
+        user["preview_seconds"] = 2.5
         changed = True
 
     cfg = copy.deepcopy(DEFAULTS)

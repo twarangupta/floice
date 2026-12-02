@@ -114,6 +114,80 @@ def resolve_device(name: str | None) -> int | None:
     return None
 
 
+# Windows lists these alongside real microphones; they only stand for "the default".
+NOT_A_MIC = ("Microsoft Sound Mapper", "Primary Sound Capture Driver")
+
+
+def input_names() -> list[str]:
+    """Microphone names from the same audio system as the default mic (one entry per mic)."""
+    try:
+        default_api = sd.query_devices(kind="input")["hostapi"]
+        names: list[str] = []
+        for d in sd.query_devices():
+            if (d["max_input_channels"] > 0 and d["hostapi"] == default_api and d["name"] not in names
+                    and not d["name"].startswith(NOT_A_MIC)):
+                names.append(d["name"])
+        return names
+    except Exception:
+        return []
+
+
+def short_mic_name(name: str, limit: int = 28) -> str:
+    """'Headset (realme Buds T310)' -> 'realme Buds T310'."""
+    name = (name or "").strip()
+    if "(" in name and name.endswith(")"):
+        inner = name[name.index("(") + 1:-1].strip()
+        if inner:
+            name = inner
+    return name if len(name) <= limit else name[:limit - 1] + "…"
+
+
+MIN_THRESHOLD = 60  # never treat sound quieter than this as speech
+
+
+def voice_threshold_for(rms: list[float], ceiling: float) -> float:
+    """The loudness that counts as speech for this recording.
+
+    Measured from the recording itself: a bit above its quietest moments (the
+    background noise), but never above `ceiling` (the voice_threshold setting).
+    So a quiet laptop mic or soft speech still counts, without a setting to tune."""
+    if not rms:
+        return ceiling
+    ordered = sorted(rms)
+    floor = ordered[len(ordered) // 10]  # the quietest 10 % is background noise
+    return max(MIN_THRESHOLD, min(ceiling, floor * 3.0))
+
+
+class MicChooser:
+    """Automatic microphone: a mic connected while Floice runs (headphones, earbuds,
+    a USB mic) is used right away; when it is gone, the system default is used again.
+    A mic picked by hand in Settings always wins."""
+
+    def __init__(self):
+        self._known: set[str] = set(input_names())  # mics present when Floice started
+        self._arrived: list[str] = []               # mics connected later, newest last
+
+    def choose(self, setting: str | None) -> str | None:
+        """The mic name to open: the user's choice, the newest connected mic, or None
+        for the system default."""
+        if setting:
+            return setting
+        present = input_names()
+        for name in present:
+            if name not in self._known and name not in self._arrived:
+                self._arrived.append(name)
+                log.info("New microphone connected: %s", name)
+        self._arrived = [n for n in self._arrived if n in present]
+        return self._arrived[-1] if self._arrived else None
+
+
+def default_mic_name() -> str:
+    try:
+        return sd.query_devices(kind="input")["name"]
+    except Exception:
+        return ""
+
+
 class Recorder:
     def __init__(self, voice_threshold: int = 300, device=None,
                  trim_silence: bool = True, max_pause_seconds: float = 0.6):
@@ -121,6 +195,7 @@ class Recorder:
         self.trim_silence = trim_silence
         self.max_pause_seconds = max_pause_seconds
         self.device = device if device not in ("", None) else None
+        self.chooser = MicChooser()
         self._stream: sd.InputStream | None = None
         self._lock = threading.Lock()
         self._chunks: list[np.ndarray] = []
@@ -130,6 +205,7 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0          # 0..1 for the level bar
         self.heard_voice = False
+        self._quietest = float("inf")
         self.device_name = ""
 
     @property
@@ -158,8 +234,9 @@ class Recorder:
         self._last_voice_frame = 0
         self.level = 0.0
         self.heard_voice = False
+        self._quietest = float("inf")
         refresh_devices()
-        device = resolve_device(self.device)
+        device = resolve_device(self.chooser.choose(self.device))
         try:
             try:
                 stream = self._open(device)
@@ -177,7 +254,8 @@ class Recorder:
             ) from exc
         self._stream = stream
         try:
-            self.device_name = sd.query_devices(device if device is not None else sd.default.device[0])["name"]
+            info = sd.query_devices(device) if device is not None else sd.query_devices(kind="input")
+            self.device_name = info["name"]
         except Exception:
             self.device_name = ""
         log.info("Recording started (%s)", self.device_name or "default microphone")
@@ -210,7 +288,9 @@ class Recorder:
             # Map roughly -60 dBFS..0 dBFS to 0..1 for a lively level bar.
             db = 20 * math.log10(max(rms, 1.0) / 32768.0)
             self.level = min(1.0, max(0.0, (db + 60) / 60))
-            if rms >= self.voice_threshold:
+            self._quietest = min(self._quietest, rms)
+            live = max(MIN_THRESHOLD, min(self.voice_threshold, self._quietest * 3.0))
+            if rms >= live:
                 self.heard_voice = True
                 self._last_voice_frame = self._frames
 
@@ -233,12 +313,14 @@ class Recorder:
         if not chunks:
             return Recording(wav=b"", duration=0.0, heard_voice=False)
         duration = sum(len(c) for c in chunks) / SAMPLE_RATE
+        threshold = voice_threshold_for(rms, self.voice_threshold)
+        self.heard_voice = any(r >= threshold for r in rms)
         if self.trim_silence and self.heard_voice:
-            pcm = compress_silence(chunks, rms, self.voice_threshold, self.max_pause_seconds)
+            pcm = compress_silence(chunks, rms, threshold, self.max_pause_seconds)
         else:
             pcm = np.concatenate(chunks).astype(np.int16)
-        log.info("Recording stopped: %.1f s (%.1f s sent), voice=%s",
-                 duration, len(pcm) / SAMPLE_RATE, self.heard_voice)
+        log.info("Recording stopped: %.1f s (%.1f s sent), voice=%s, threshold=%.0f",
+                 duration, len(pcm) / SAMPLE_RATE, self.heard_voice, threshold)
         return Recording(wav=to_wav(pcm.tobytes()), duration=duration, heard_voice=self.heard_voice)
 
     def abort(self) -> None:

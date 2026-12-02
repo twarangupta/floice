@@ -35,7 +35,8 @@ def test_first_run_writes_all_defaults(appdata):
     cfg = config.load_config()
     saved = json.loads((appdata / "config.json").read_text(encoding="utf-8"))
     assert set(config.DEFAULTS) <= set(saved)
-    assert cfg["hotkey"] == "ctrl+alt+d"
+    from floice.platforms import DEFAULT_HOTKEY
+    assert cfg["hotkey"] == DEFAULT_HOTKEY
     assert cfg["trigger_mode"] == "hold"
     assert cfg["auto_paste"] is True
     assert cfg["theme"] == "dark"
@@ -91,3 +92,45 @@ def test_trigger_modes(appdata, mode, after_tap, after_hold):
     c.handle(("hotkey",))
     c.handle(("hotkey_release", 1.5))
     assert c.state == after_hold
+
+
+def test_old_preview_default_moves_to_new(tmp_path, monkeypatch):
+    import json
+    from floice import config
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(json.dumps({"preview_seconds": 4, "hotkey": "shift+x"}))
+    cfg = config.load_config()
+    assert cfg["preview_seconds"] == 2.5 and cfg["hotkey"] == "shift+x"
+    (tmp_path / "config.json").write_text(json.dumps({"preview_seconds": 4, "auto_enter": False}))
+    assert config.load_config()["preview_seconds"] == 4  # chosen in 0.3.0 or later: kept
+
+
+def test_other_key_cancels_only_while_held(appdata, monkeypatch):
+    import floice.app as app_mod
+    watchers = []
+
+    class FakeWatcher:
+        def __init__(self, hotkey, on_other):
+            self.on_other, self.stopped = on_other, False
+            watchers.append(self)
+
+        def start(self):
+            pass
+
+        def stop(self):
+            self.stopped = True
+
+    import floice.hotkey
+    monkeypatch.setattr(floice.hotkey, "KeyWatcher", FakeWatcher)
+    cfg = config.load_config()
+    cfg["trigger_mode"] = "toggle"
+    c = app_mod.Controller(cfg, "gsk_test", ui=SilentUI())
+    c.recorder = FakeRecorder()
+    c.handle(("hotkey",))
+    assert c.state == app_mod.RECORDING
+    c.handle(("hotkey_interrupt",))  # a letter pressed while holding the shortcut
+    assert c.state == app_mod.IDLE
+    c.handle(("hotkey",))
+    c.handle(("hotkey_release", 0.1))  # let go (tap to start): typing no longer cancels
+    assert watchers[-1].stopped and c.state == app_mod.RECORDING

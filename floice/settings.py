@@ -26,7 +26,7 @@ MODES = [
 APPEARANCE = [("dark", "Dark"), ("light", "Light"), ("system", MATCH_SYSTEM_LABEL)]
 LANGUAGES = [("en", "English"), ("", "Hinglish or other (auto detect)")]
 MODELS = [("whisper-large-v3-turbo", "Fast (recommended)"), ("whisper-large-v3", "Most accurate")]
-PREVIEW = [2, 3, 4, 5, 6, 8, 10]
+PREVIEW = [1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
 DEFAULT_MIC = DEFAULT_MIC_LABEL
 
 MOD_KEYS = {
@@ -34,7 +34,11 @@ MOD_KEYS = {
     "Shift_L": "shift", "Shift_R": "shift", "Win_L": "win", "Win_R": "win",
     "Super_L": "win", "Super_R": "win",
 }
+# The same modifier keys, one side each, for a shortcut that is that key alone.
+SIDE_SYMS = {"Control_L": "lctrl", "Control_R": "rctrl", "Alt_L": "lalt", "Alt_R": "ralt",
+             "Shift_L": "lshift", "Shift_R": "rshift", "Win_L": "lwin", "Win_R": "rwin"}
 KEYSYM_NAMES = {
+    "Caps_Lock": "capslock", "Scroll_Lock": "scrolllock",
     "space": "space", "Return": "enter", "Tab": "tab", "BackSpace": "backspace",
     "Insert": "insert", "Delete": "delete", "Home": "home", "End": "end",
     "Prior": "pageup", "Next": "pagedown", "Up": "up", "Down": "down", "Left": "left", "Right": "right",
@@ -49,20 +53,17 @@ def pretty(hotkey: str) -> str:
     return pretty_hotkey(hotkey, sep=" + ")
 
 
-def input_devices() -> list[str]:
-    """Names of microphones, without the duplicates other audio APIs add (on Windows)."""
-    try:
-        import sounddevice as sd
-        default = sd.query_devices(kind="input")
-        hostapi = default["hostapi"]
-        names = []
-        for dev in sd.query_devices():
-            if dev["max_input_channels"] > 0 and dev["hostapi"] == hostapi and dev["name"] not in names:
-                names.append(dev["name"])
-        return names
-    except Exception:
-        log.exception("Could not list microphones")
-        return []
+def input_devices(refresh: bool = True) -> list[str]:
+    """Names of microphones, without the duplicates other audio APIs add (on Windows).
+    With `refresh`, the list is read again first, so earbuds connected after Floice
+    started show up. (Not while recording: that would cut the recording.)"""
+    from .recorder import input_names, refresh_devices
+    if refresh:
+        refresh_devices()
+    names = input_names()
+    if not names:
+        log.warning("No microphones found")
+    return names
 
 
 def _family(root, *names: str) -> str:
@@ -91,6 +92,7 @@ class SettingsWindow:
         self._recorder = None  # KeyRecorder while recording a new shortcut on a Mac
         self._checking_key = False  # True while the Groq key check runs
         self._held_mods: set[str] = set()
+        self._side: str | None = None  # one modifier pressed alone so far (Right Ctrl)
         self._themed: list[tuple[tk.Label, str]] = []
 
         self.look = theme.resolve(self.cfg.get("theme", "dark"))
@@ -352,15 +354,18 @@ class SettingsWindow:
 
         self._group(page, "Behaviour")
         self.auto_paste = self._toggle(page, "Paste automatically",
-                                       f"Floice presses {PASTE_KEYS} for you, never Enter.",
+                                       f"Floice presses {PASTE_KEYS} for you.",
                                        self.cfg.get("auto_paste", True))
+        self.auto_enter = self._toggle(page, "Press Enter after pasting",
+                                       "Sends chat messages right away. Off means you check first.",
+                                       self.cfg.get("auto_enter", False))
         self.sounds = self._toggle(page, "Sounds", "A soft chime on start and stop.",
                                    self.cfg.get("sounds", True))
         self.autostart = self._toggle(page, STARTUP_LABEL, "Starts by itself when you log in.",
                                       startup.is_enabled())
-        seconds = int(float(self.cfg.get("preview_seconds") or 4))
+        seconds = float(self.cfg.get("preview_seconds") or 2.5)
         self.preview = self._choice(page, "Preview time", "How long the text stays on screen.",
-                                    [f"{n} seconds" for n in PREVIEW], f"{seconds} seconds", width=12)
+                                    [f"{n:g} seconds" for n in PREVIEW], f"{seconds:g} seconds", width=12)
 
         self._group(page, "Appearance")
         look_now = next((label for v, label in APPEARANCE if v == self.cfg.get("theme", "dark")), "Dark")
@@ -373,7 +378,7 @@ class SettingsWindow:
         page = self._page_frame("Speech")
 
         self._group(page, "Input")
-        mics = [DEFAULT_MIC] + input_devices()
+        mics = [DEFAULT_MIC] + input_devices(refresh=not self.runtime.controller.recorder.active)
         current = self.cfg.get("input_device")
         if isinstance(current, str) and current and current not in mics:
             mics.append(current)
@@ -452,11 +457,30 @@ class SettingsWindow:
                 self._recorder = None
                 self._end_capture(None, error)
                 return
-            self.hotkey_hint.config(text="Hold Control, Option, Shift or Command and press a key. Esc cancels.")
+            self.hotkey_hint.config(text="Press a key, a combination, or the middle or side mouse button. Esc cancels.")
             self.win.after(50, self._poll_recorder)
             return
-        self.hotkey_hint.config(text="Hold Ctrl, Alt, Shift or Win and press a key. Esc cancels.")
+        self._side = None
+        self.hotkey_hint.config(text="Press a key, a combination, or the middle or side mouse button. Esc cancels.")
         self.win.focus_force()
+        # Windows: a middle or side mouse button can be the shortcut too.
+        try:
+            from .platforms.win_hotkey import MouseRecorder
+            self._mouse_recorder = MouseRecorder()
+            self._mouse_recorder.start()
+            self.win.after(50, self._poll_mouse)
+        except Exception:
+            log.debug("Could not record mouse buttons", exc_info=True)
+            self._mouse_recorder = None
+
+    def _poll_mouse(self) -> None:
+        recorder = getattr(self, "_mouse_recorder", None)
+        if recorder is None or not self._capturing:
+            return
+        if recorder.result is None:
+            self.win.after(50, self._poll_mouse)
+            return
+        self._end_capture(recorder.result, "New shortcut. Click Save to use it.")
 
     def _poll_recorder(self) -> None:
         recorder = self._recorder
@@ -483,6 +507,10 @@ class SettingsWindow:
         if self._recorder is not None:
             self._recorder.stop()
             self._recorder = None
+        mouse = getattr(self, "_mouse_recorder", None)
+        if mouse is not None:
+            mouse.stop()
+            self._mouse_recorder = None
         self._capturing = False
         self._held_mods = set()
         self.runtime.resume_hotkey()
@@ -500,9 +528,11 @@ class SettingsWindow:
             return "break"  # the KeyRecorder handles keys on a Mac
         sym = event.keysym
         if sym in MOD_KEYS:
+            self._side = SIDE_SYMS.get(sym) if not self._held_mods else None
             self._held_mods.add(MOD_KEYS[sym])
             self.keycap.config(text=pretty("+".join(self._ordered(self._held_mods))) + " + ...")
             return "break"
+        self._side = None
         if sym == "Escape" and not self._held_mods:
             self._end_capture(None, "Kept your current shortcut.")
             return "break"
@@ -533,6 +563,9 @@ class SettingsWindow:
 
     def _on_key_release(self, event) -> None:
         if self._capturing and event.keysym in MOD_KEYS:
+            if self._side is not None and self._side == SIDE_SYMS.get(event.keysym):
+                self._end_capture(self._side, "New shortcut. Click Save to use it.")  # Right Ctrl alone
+                return
             self._held_mods.discard(MOD_KEYS[event.keysym])
 
     @staticmethod
@@ -550,8 +583,9 @@ class SettingsWindow:
         new["sounds"] = bool(self.sounds.get())
         new["theme"] = next(v for v, label in APPEARANCE if label == self.appearance.get())
         new["auto_paste"] = bool(self.auto_paste.get())
+        new["auto_enter"] = bool(self.auto_enter.get()) and new["auto_paste"]
         try:
-            new["preview_seconds"] = int(self.preview.get().split()[0])
+            new["preview_seconds"] = float(self.preview.get().split()[0])
         except (ValueError, IndexError):
             pass
         mic = self.mic.get()

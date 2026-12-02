@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/twarangupta/floice/actions/workflows/build.yml/badge.svg)](https://github.com/twarangupta/floice/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/twarangupta/floice)](https://github.com/twarangupta/floice/releases/latest)
 
-Voice typing for Windows and Mac. Hold Ctrl+Alt+D (Control+Option+D on a Mac), speak, let go, and your words are pasted where your cursor is.
+Voice typing for Windows and Mac. Hold the Left Alt key (Right Option on a Mac), speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
 
@@ -21,7 +21,7 @@ Then follow the 3 or 4 steps for your computer below. It takes about two minutes
 
 1. Open the file you downloaded. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
 2. Floice asks for a Groq key. Get one free at https://console.groq.com/keys (sign in, click "Create API Key", copy it) and paste it in.
-3. Done. Click into any text box, hold Ctrl+Alt+D, speak, and let go.
+3. Done. Click into any text box, hold Left Alt, speak, and let go.
 
 If your browser warns that the file "isn't commonly downloaded", choose Keep (in Edge: Downloads, the ... next to the file, Keep, Show more, Keep anyway). Floice is new and not signed with a paid certificate, so these warnings are expected.
 
@@ -37,18 +37,20 @@ Needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 3. When asked, allow Accessibility: System Settings, Privacy & Security, Accessibility, turn on Floice. Then quit Floice from the mic icon in the menu bar and open it again.
 4. Floice asks for a Groq key. Get one free at https://console.groq.com/keys and paste it in. Allow the microphone the first time you speak.
 
-Done. Click into any text box, hold Control+Option+D, speak, and let go.
+Done. Click into any text box, hold Right Option, speak, and let go.
 
 
 ## Use
 
 1. Click into any text box.
-2. Hold down Ctrl+Alt+D (Control+Option+D on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen.
+2. Hold down Left Alt (Right Option on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen. It also shows which microphone is used.
 3. Let go. Your text is pasted into the text box, and also copied to the clipboard.
 
-Floice never presses Enter, so you can check the text before you send it.
+Changed your mind while speaking? Press any other key (Esc, a letter, anything but Shift, Ctrl, Alt or Win) while still holding the shortcut, or click the X on the pill. Nothing is sent or pasted.
 
-Ctrl+Alt+D is just the default. To use a different shortcut, open Settings, click Change next to the shortcut, and press the keys you want. If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
+Floice does not press Enter, so you can check the text before you send it. If you want chat messages sent right away, turn on "Press Enter after pasting" in Settings.
+
+Left Alt is just the default. Using it in a normal combination, like Alt+Tab, still works and does not start dictation. To use a different shortcut, open Settings, click Change next to the shortcut, and press one key (like F8), a combination (like Ctrl+Alt+D), or the middle or a side mouse button, so you can dictate without touching the keyboard. A mouse button used as the shortcut no longer does its normal job (like Back in a browser). If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
 
 Floice removes "um" and "uh", shortens long pauses, and fixes common tech word mistakes (for example "clod" becomes Claude). Every transcript is saved to a history file.
 
@@ -59,13 +61,20 @@ The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, re
 
 Right-click the mic icon (click it on a Mac) and choose Settings. On a Mac you can also open Floice again from Applications while it runs. You can change:
 
-- the shortcut (default Ctrl+Alt+D, or Control+Option+D on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
-- auto paste, sounds, start at login, and the theme (dark, light or match the system)
-- microphone, language (English, or auto detect for Hinglish), and fast or most accurate model
+- the shortcut (default Left Alt, or Right Option on a Mac) and how it works: hold to talk (default), tap to start and stop, or both
+- auto paste, pressing Enter after pasting (off by default), how long the text stays on screen (2.5 seconds by default), sounds, start at login, and the theme (dark, light or match the system)
+- microphone (Automatic switches to headphones or earbuds when you connect them), language (English, or auto detect for Hinglish), and fast or most accurate model
 - your own words that Floice should always spell correctly
 - your Groq API key
 
 A few extra options, like word replacements, are in config.json (Settings, Account, Open config file). Restart Floice after editing it by hand.
+
+
+## Updates
+
+When a new version is out, Floice tells you when it starts and offers "Update now". One click downloads it, installs it and opens Floice again. Your key, settings and history are kept. You can also check from the mic icon menu, "Check for updates".
+
+On a Mac, macOS may ask you to allow Accessibility again after an update, because Floice is not signed with a paid Apple account. Floice opens the right settings page and starts the shortcut by itself once it is on.
 
 
 ## Privacy
@@ -76,7 +85,8 @@ Your recording is sent to Groq to be turned into text, and nowhere else. Audio i
 ## Troubleshooting
 
 - "Hotkey is already used by another app": pick another shortcut in Settings (the Claude desktop app uses Ctrl+Alt+Space, for example).
-- "No speech detected": check the microphone in Settings, Speech, or speak a little closer to it.
+- "No speech detected": check which microphone the recording pill shows. Pick another one in Settings, Speech, or set it to Automatic.
+- Wrong microphone after connecting earbuds: set Microphone to Automatic in Settings, Speech. A mic picked by hand always wins.
 - "Could not open the microphone": Windows Settings, Privacy and security, Microphone, allow desktop apps.
 - "Groq rate limit reached": the free plan allows about 20 dictations a minute. Wait a moment.
 - Text not pasted in some app: apps running as administrator ignore pasted keys. Press Ctrl+V yourself.
