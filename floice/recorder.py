@@ -254,7 +254,8 @@ class Recorder:
             ) from exc
         self._stream = stream
         try:
-            self.device_name = sd.query_devices(device if device is not None else sd.default.device[0])["name"]
+            info = sd.query_devices(device) if device is not None else sd.query_devices(kind="input")
+            self.device_name = info["name"]
         except Exception:
             self.device_name = ""
         log.info("Recording started (%s)", self.device_name or "default microphone")
