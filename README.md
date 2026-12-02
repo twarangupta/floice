@@ -50,7 +50,7 @@ Changed your mind while speaking? Press any other key (Esc, a letter, anything b
 
 Floice does not press Enter, so you can check the text before you send it. If you want chat messages sent right away, turn on "Press Enter after pasting" in Settings.
 
-Left Alt is just the default. Using it in a normal combination, like Alt+Tab, still works and does not start dictation. To use a different shortcut, open Settings, click Change next to the shortcut, and press one key (like F8) or a combination (like Ctrl+Alt+D). If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
+Left Alt is just the default. Using it in a normal combination, like Alt+Tab, still works and does not start dictation. To use a different shortcut, open Settings, click Change next to the shortcut, and press one key (like F8), a combination (like Ctrl+Alt+D), or the middle or a side mouse button, so you can dictate without touching the keyboard. A mouse button used as the shortcut no longer does its normal job (like Back in a browser). If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.
 
 Floice removes "um" and "uh", shortens long pauses, and fixes common tech word mistakes (for example "clod" becomes Claude). Every transcript is saved to a history file.
 

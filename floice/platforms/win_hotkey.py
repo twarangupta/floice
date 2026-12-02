@@ -17,7 +17,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import HotkeyError, parse_combo, solo_key
+from . import MOUSE_BUTTONS, HotkeyError, parse_combo, solo_key
 from .solo import SoloKey
 
 log = logging.getLogger(__name__)
@@ -75,6 +75,32 @@ SIDE_VK = {"lctrl": 0xA2, "rctrl": 0xA3, "lshift": 0xA0, "rshift": 0xA1,
 WH_KEYBOARD_LL = 13
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 LLKHF_INJECTED = 0x10
+
+# Mouse buttons as the shortcut, watched with a low-level mouse hook.
+WH_MOUSE_LL = 14
+WM_MOUSEMOVE = 0x0200
+WM_MBUTTONDOWN, WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP = 0x0207, 0x0208, 0x020B, 0x020C
+LLMHF_INJECTED = 0x01
+MOUSE_CODES = {"mouse3": 3, "mouse4": 4, "mouse5": 5}
+MOUSE_NAMES = {code: name for name, code in MOUSE_CODES.items()}
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("pt", wintypes.POINT), ("mouseData", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+def mouse_event(wparam: int, lparam: int) -> tuple[int, bool] | None:
+    """(button 3/4/5, is_down) for a middle or side button event, else None."""
+    if wparam in (WM_MBUTTONDOWN, WM_MBUTTONUP):
+        return 3, wparam == WM_MBUTTONDOWN
+    if wparam in (WM_XBUTTONDOWN, WM_XBUTTONUP):
+        info = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+        if info.flags & LLMHF_INJECTED:
+            return None
+        xbutton = (info.mouseData >> 16) & 0xFFFF  # 1 = Back, 2 = Forward
+        return (3 + xbutton if xbutton in (1, 2) else 0), wparam == WM_XBUTTONDOWN
+    return None
 VK_MENU_MASK = 0xE8  # an unassigned key code, pressed so a lone Alt does not open the menu bar
 ALT_VKS = {0xA4: False, 0xA5: True}  # left Alt, right Alt (an "extended" key)
 
@@ -127,6 +153,8 @@ def parse_hotkey(text: str) -> tuple[int, int]:
     """'ctrl+alt+space' -> (modifier flags, virtual key code). One key on its own,
     like 'rctrl' or 'f8', gives (0, its key code)."""
     solo = solo_key(text)
+    if solo in MOUSE_BUTTONS:
+        return 0, MOUSE_CODES[solo]
     if solo is not None:
         return 0, SIDE_VK.get(solo) or KEYS[solo]
     return parse_combo(text, MODIFIERS, KEYS, "ctrl, alt, shift or win")
@@ -155,7 +183,8 @@ class HotkeyListener:
 
     def start(self) -> None:
         """Register the hotkey. Raises HotkeyError if Windows refuses it."""
-        target = self._run_hook if self.solo else self._run
+        target = (self._run_mouse_hook if self.solo in MOUSE_BUTTONS
+                  else self._run_hook if self.solo else self._run)
         self._thread = threading.Thread(target=target, name="hotkey", daemon=True)
         self._thread.start()
         if not self._ready.wait(5):
@@ -260,6 +289,87 @@ class HotkeyListener:
             user32.UnhookWindowsHookEx(self._hook)
             self._hook = None
             log.info("Hotkey unregistered")
+
+    def _run_mouse_hook(self) -> None:
+        """A middle or side mouse button as the shortcut. Its normal action (like Back in a
+        browser) is blocked. Mouse moves leave right away, so the cursor is not slowed."""
+        self._thread_id = kernel32.GetCurrentThreadId()
+        solo = SoloKey(self.callback, self.on_release, self.on_interrupt, delay=0.0)
+        target = self.vk
+
+        def proc(code, wparam, lparam):
+            if code == 0 and wparam != WM_MOUSEMOVE:
+                try:
+                    event = mouse_event(wparam, lparam)
+                    if event is not None and event[0] == target:
+                        solo.down() if event[1] else solo.up()
+                        return 1  # keep the button from the app
+                except Exception:
+                    log.exception("Mouse shortcut hook failed")
+            return user32.CallNextHookEx(None, code, wparam, lparam)
+
+        self._proc = HOOKPROC(proc)
+        self._hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
+        if not self._hook:
+            self.error = f'Could not watch the mouse button (Windows error {ctypes.get_last_error()}).'
+            self._ready.set()
+            return
+        log.info("Hotkey registered: %s (mouse)", self.hotkey)
+        self._ready.set()
+        msg = wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) not in (0, -1):
+                pass
+        finally:
+            user32.UnhookWindowsHookEx(self._hook)
+            self._hook = None
+            log.info("Hotkey unregistered")
+
+
+class MouseRecorder:
+    """For the Change button in Settings: records the next middle or side mouse button.
+    Poll `result`: None while waiting, then the button name ("mouse4")."""
+
+    def __init__(self):
+        self.result: str | None = None
+        self._thread_id = 0
+        self._proc = None
+        self._ready = threading.Event()
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, name="mouse-record", daemon=True).start()
+        self._ready.wait(1)
+
+    def stop(self) -> None:
+        if self._thread_id:
+            user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+
+    def _run(self) -> None:
+        self._thread_id = kernel32.GetCurrentThreadId()
+
+        def proc(code, wparam, lparam):
+            if code == 0 and wparam != WM_MOUSEMOVE:
+                try:
+                    event = mouse_event(wparam, lparam)
+                    if event is not None and event[0] in MOUSE_NAMES:
+                        if event[1] and self.result is None:
+                            self.result = MOUSE_NAMES[event[0]]
+                        return 1  # do not go Back while recording it
+                except Exception:
+                    log.exception("Mouse record hook failed")
+            return user32.CallNextHookEx(None, code, wparam, lparam)
+
+        self._proc = HOOKPROC(proc)
+        hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
+        self._ready.set()
+        if not hook:
+            return
+        msg = wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) not in (0, -1):
+                pass
+        finally:
+            user32.UnhookWindowsHookEx(hook)
 
 
 # Shift, Ctrl, Alt and Win (both sides and the general codes): pressing these alone

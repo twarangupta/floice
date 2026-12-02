@@ -60,15 +60,23 @@ _SOLO_LABELS = (
      "lshift": "Left Shift", "rshift": "Right Shift", "lwin": "Left Win", "rwin": "Right Win",
      "capslock": "Caps Lock", "scrolllock": "Scroll Lock"}
 )
+# Extra mouse buttons that can be the shortcut (never the left or right button).
+MOUSE_BUTTONS = ("mouse3", "mouse4", "mouse5")  # middle (wheel click), side Back, side Forward
+_SOLO_LABELS.update({"mouse3": "Middle mouse button", "mouse4": "Mouse Back button",
+                     "mouse5": "Mouse Forward button"})
 DEFAULT_HOTKEY = "ralt" if IS_MAC else "lalt"  # Right Option on a Mac, Left Alt on Windows
 
 
 def solo_key(hotkey: str) -> str | None:
     """The key name if the shortcut is one key on its own ('rctrl', 'f8'), else None."""
     t = (hotkey or "").strip().lower().replace(" ", "")
-    if t and "+" not in t and (t in SIDE_KEYS or t in BARE_KEYS):
+    if t and "+" not in t and (t in SIDE_KEYS or t in BARE_KEYS or t in MOUSE_BUTTONS):
         return t
     return None
+
+
+def is_mouse(hotkey: str) -> bool:
+    return solo_key(hotkey) in MOUSE_BUTTONS
 
 
 def pretty_hotkey(hotkey: str, sep: str = "+") -> str:

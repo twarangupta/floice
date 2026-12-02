@@ -457,12 +457,30 @@ class SettingsWindow:
                 self._recorder = None
                 self._end_capture(None, error)
                 return
-            self.hotkey_hint.config(text="Press one key like Right Option or F8, or a combination. Esc cancels.")
+            self.hotkey_hint.config(text="Press a key, a combination, or the middle or side mouse button. Esc cancels.")
             self.win.after(50, self._poll_recorder)
             return
         self._side = None
-        self.hotkey_hint.config(text="Press one key like Left Alt or F8, or a combination. Esc cancels.")
+        self.hotkey_hint.config(text="Press a key, a combination, or the middle or side mouse button. Esc cancels.")
         self.win.focus_force()
+        # Windows: a middle or side mouse button can be the shortcut too.
+        try:
+            from .platforms.win_hotkey import MouseRecorder
+            self._mouse_recorder = MouseRecorder()
+            self._mouse_recorder.start()
+            self.win.after(50, self._poll_mouse)
+        except Exception:
+            log.debug("Could not record mouse buttons", exc_info=True)
+            self._mouse_recorder = None
+
+    def _poll_mouse(self) -> None:
+        recorder = getattr(self, "_mouse_recorder", None)
+        if recorder is None or not self._capturing:
+            return
+        if recorder.result is None:
+            self.win.after(50, self._poll_mouse)
+            return
+        self._end_capture(recorder.result, "New shortcut. Click Save to use it.")
 
     def _poll_recorder(self) -> None:
         recorder = self._recorder
@@ -489,6 +507,10 @@ class SettingsWindow:
         if self._recorder is not None:
             self._recorder.stop()
             self._recorder = None
+        mouse = getattr(self, "_mouse_recorder", None)
+        if mouse is not None:
+            mouse.stop()
+            self._mouse_recorder = None
         self._capturing = False
         self._held_mods = set()
         self.runtime.resume_hotkey()

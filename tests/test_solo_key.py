@@ -53,3 +53,9 @@ def test_solo_names():
     assert solo_key("ctrl+alt+d") is None
     assert solo_key("d") is None  # a letter alone would break typing
     assert pretty_hotkey("rctrl") in ("Right Ctrl", "Right Control")
+
+
+def test_mouse_names():
+    assert solo_key("mouse4") == "mouse4"
+    assert solo_key("mouse1") is None  # left and right buttons are never allowed
+    assert pretty_hotkey("mouse4") == "Mouse Back button"
