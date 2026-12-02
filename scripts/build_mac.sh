@@ -19,6 +19,7 @@ echo "Version $VERSION"
 rm -rf dist/Floice.app dist/Floice "dist/Floice-$VERSION-mac.dmg"
 
 "$PY" -m PyInstaller --noconfirm --clean --windowed --name Floice \
+    --add-data "CHANGELOG.md:." \
     --icon build/floice.png \
     --osx-bundle-identifier app.floice \
     --hidden-import pystray._darwin \

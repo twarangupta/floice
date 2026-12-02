@@ -57,7 +57,7 @@ Left Alt is just the default. Using it in a normal combination, like Alt+Tab, st
 
 Floice removes "um" and "uh", shortens long pauses, and fixes common tech word mistakes (for example "clod" becomes Claude). Every transcript is saved to a history file.
 
-The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, recent transcripts, history, Start with Windows (Open at login on a Mac) and Quit.
+The mic icon near the clock (in the menu bar on a Mac) is the menu: Settings, recent transcripts, history, What's new, Start with Windows (Open at login on a Mac) and Quit.
 
 
 ## Settings
@@ -75,7 +75,7 @@ A few extra options, like word replacements, are in config.json (Settings, Accou
 
 ## Updates
 
-When a new version is out, Floice tells you when it starts and offers "Update now". One click downloads it, installs it and opens Floice again. Your key, settings and history are kept. You can also check from the mic icon menu, "Check for updates".
+When a new version is out, Floice tells you when it starts, lists what changed, and offers "Update now". One click downloads it, installs it and opens Floice again. Your key, settings and history are kept. You can also check from the mic icon menu, "Check for updates". After updating, Floice shows a short "What's new" once; the full list is under "What's new" in the menu and in [CHANGELOG.md](CHANGELOG.md).
 
 On a Mac, macOS may ask you to allow Accessibility again after an update, because Floice is not signed with a paid Apple account. Floice opens the right settings page and starts the shortcut by itself once it is on.
 

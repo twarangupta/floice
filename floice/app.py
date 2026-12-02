@@ -550,6 +550,14 @@ def show_update_window(root, release: dict, runtime: "Runtime") -> None:
     font = (system.UI_FONT_FALLBACK, size)
     bold = (system.UI_FONT_FALLBACK, size, "bold")
     tk.Label(win, text=f"Floice {release['version']} is available", font=bold).pack(anchor="w", padx=16, pady=(16, 2))
+    notes = release.get("notes") or []
+    if notes:
+        from .whatsnew import as_text
+        lines = as_text(notes, with_headings=len(notes) > 1).splitlines()
+        if len(lines) > 12:
+            lines = lines[:11] + ["… and more (see What's new after the update)"]
+        tk.Label(win, text="\n".join(lines), font=font, justify="left", wraplength=460).pack(
+            anchor="w", padx=16, pady=(6, 6))
     tk.Label(win, text=f"You have {__version__}. Your settings, key and history are kept.",
              font=font).pack(anchor="w", padx=16)
     if IS_MAC:
@@ -750,6 +758,16 @@ def selftest(out_path: str) -> None:
         check("tray", tray)  # menu bar icon shown from the main thread
         check("hotkey_events", hotkey_events)
     check("startup_command", lambda: __import__("floice.startup", fromlist=["x"]).startup_command())
+
+    def whats_new():
+        # The changelog must be bundled and have notes for this version.
+        from . import __version__, whatsnew
+        versions = [v for v, _d, _p in whatsnew.load()]
+        if __version__ not in versions:
+            raise RuntimeError(f"no notes for {__version__} in {whatsnew.changelog_path()}")
+        return f"ok ({len(versions)} releases)"
+
+    check("whats_new", whats_new)
     results["frozen"] = bool(getattr(sys, "frozen", False))
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
@@ -880,6 +898,7 @@ def main() -> None:
     root.title("Floice")
     root.withdraw()
 
+    existing_user = bool(config.get_api_key(cfg))  # had Floice before this start
     api_key = config.get_api_key(cfg) or ask_api_key(root, cfg)
     if not api_key:
         say("No API key, quitting.")
@@ -953,6 +972,16 @@ def main() -> None:
         tray.set_mic(start_mic)
         if runtime.hotkey is None:
             runtime.open_settings()
+    # After an update: show what's new once.
+    from . import __version__, whatsnew
+    seen = cfg.get("last_seen_version") or ""
+    if seen != __version__:
+        if existing_user:
+            notes = whatsnew.between(whatsnew.load(), seen or "0.3.0", __version__)
+            if notes:
+                root.after(2500, lambda: whatsnew.show(root, notes, f"What's new in Floice {__version__}"))
+        cfg["last_seen_version"] = __version__
+        config.save_config(cfg)
     if cfg.get("check_updates", True):
         root.after(3000, runtime.check_for_update)
 
@@ -977,6 +1006,9 @@ def main() -> None:
                     runtime.check_for_update(manual=True)
                 elif event[0] == "update_result":
                     runtime.on_update_result(event[1], event[2])
+                elif event[0] == "whats_new":
+                    from . import whatsnew
+                    whatsnew.show(root, whatsnew.load(), "What's new in Floice")
                 elif event[0] == "update_show":
                     show_update_window(root, event[1], runtime)
                 else:

@@ -12,6 +12,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --windowed ^
     --name Floice ^
+    --add-data "CHANGELOG.md;." ^
     --icon build\floice.ico ^
     --hidden-import pystray._win32 ^
     --collect-data sv_ttk ^

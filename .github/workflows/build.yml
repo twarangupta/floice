@@ -63,8 +63,8 @@ jobs:
       - name: Build app (folder for the installer, single file for portable)
         run: |
           python tools/make_icon.py build/floice.ico
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --paths . scripts/run.pyw
-          python -m PyInstaller --noconfirm --onefile --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --paths . scripts/run.pyw
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --add-data "CHANGELOG.md;." --paths . scripts/run.pyw
+          python -m PyInstaller --noconfirm --onefile --windowed --name Floice --icon build/floice.ico --hidden-import pystray._win32 --collect-data sv_ttk --add-data "CHANGELOG.md;." --paths . scripts/run.pyw
 
       - name: Self-test the built app
         shell: bash
@@ -197,10 +197,10 @@ jobs:
             echo "Mac with an Apple chip (M1 or newer): download Floice-Mac.dmg, open it and drag Floice to Applications."
             echo "The first time, right-click Floice in Applications and choose Open. See the README for the permissions it needs."
             echo
-            echo "## Changes"
+            echo "## What's new"
             echo
-            PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
-            if [ -n "$PREV" ]; then git log --pretty="- %s" "$PREV..HEAD"; else git log --pretty="- %s" -20; fi
+            # The notes for this version from CHANGELOG.md (the same text Floice shows).
+            python3 tools/release_notes.py "$V"
             echo
             echo "## Checksums (SHA-256)"
             echo
