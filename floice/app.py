@@ -97,14 +97,8 @@ class ConsoleUI:
         sys.stdout.write("\r" + text.ljust(70) + "\n")
         sys.stdout.flush()
 
-    def show_listening(self, mic: str = "", live: bool = True) -> None:
+    def show_listening(self, mic: str = "") -> None:
         self._line("Listening... (press the hotkey again to stop)")
-
-    def set_listening(self, mic: str = "", live: bool = True) -> None:
-        pass
-
-    def flush(self) -> None:
-        pass
 
     def update_listening(self, elapsed: float, level: float) -> None:
         now = time.monotonic()
@@ -162,7 +156,6 @@ class Controller:
         )
         self._transcriber: Transcriber | None = None
         self._last_mic = ""
-        self._live = False
         self._job = 0
         self.last_audio: Recording | None = None   # kept for retry after an error
         self.previous_clipboard: str | None = None  # for undo
@@ -219,12 +212,6 @@ class Controller:
         if self.state != RECORDING:
             return
         rec = self.recorder
-        if not self._live and getattr(rec, "flowing", True):
-            # The mic is really delivering sound now (Bluetooth earbuds need up to a
-            # second to switch on): turn the mic red and beep, so you know to talk.
-            self._live = True
-            self.sounds.play("start")
-            self.ui.set_listening(self._last_mic, live=True)
         self.ui.update_listening(rec.elapsed, rec.level)
         max_s = float(self.cfg.get("max_recording_seconds") or 600)
         silence_s = float(self.cfg.get("silence_autostop_seconds") or 0)
@@ -267,19 +254,9 @@ class Controller:
             self.tray.set_recording(recording)
 
     def start_recording(self) -> None:
+        self.sounds.play("start")
         try:
-            from .paste import remember_target
-            remember_target()  # before our pill appears
-        except Exception:
-            log.debug("Could not remember the paste target", exc_info=True)
-        # Show the pill right away (grey mic), then open the mic. Opening can take most
-        # of a second with Bluetooth earbuds; the mic turns red and beeps once sound
-        # actually flows (see tick).
-        self._live = False
-        self.ui.show_listening(self._last_mic, live=False)
-        self.ui.flush()
-        try:
-            # Skip the first 0.25 s of sound so the start beep is not in the recording.
+            # Skip the first 0.25 s so the start beep is not in the recording.
             self.recorder.start(skip_seconds=0.25 if self.sounds.enabled else 0.0)
         except RecorderError as exc:
             self.sounds.play("error")
@@ -287,11 +264,16 @@ class Controller:
             return
         self.state = RECORDING
         self._set_tray_recording(True)
+        try:
+            from .paste import remember_target
+            remember_target()  # before our pill appears
+        except Exception:
+            log.debug("Could not remember the paste target", exc_info=True)
         mic = short_mic_name(getattr(self.recorder, "device_name", ""))
         if mic and self._last_mic and mic != self._last_mic:
             log.info("Microphone changed to %s", mic)
         self._last_mic = mic
-        self.ui.set_listening(mic, live=False)
+        self.ui.show_listening(mic)
         if self.tray is not None:
             self.tray.set_mic(mic)
 
