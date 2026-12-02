@@ -1,7 +1,12 @@
 #!/bin/bash
 # Builds dist/Floice.app and dist/Floice-<version>-mac.dmg for Macs with Apple chips.
 # Run on a Mac after scripts/setup.sh. Free tools only: PyInstaller, plutil, codesign
-# (ad-hoc, no Apple account) and hdiutil.
+# (no paid Apple account) and hdiutil.
+#
+# Signing: with MAC_CERT_P12 (base64 of a .p12) and MAC_CERT_PASSWORD set, the app is
+# signed with that self-made certificate. Every build then has the same identity, so
+# macOS keeps the Accessibility permission across updates. Without them it is signed
+# ad-hoc, which works but makes macOS ask for Accessibility again after each update.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-.venv/bin/python}"
@@ -30,8 +35,35 @@ plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
 plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
 plutil -replace LSMinimumSystemVersion -string "11.0" "$PLIST"
 
-# Changing Info.plist breaks the signature, so sign again (ad-hoc, free).
-codesign --force --deep --sign - dist/Floice.app
+# Changing Info.plist breaks the signature, so sign again.
+IDENTITY="-"
+if [ -n "${MAC_CERT_P12:-}" ] && [ -n "${MAC_CERT_PASSWORD:-}" ]; then
+    KEYCHAIN="$PWD/build/signing.keychain-db"
+    KEYCHAIN_PASS="$(uuidgen)"
+    rm -f "$KEYCHAIN"
+    security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+    security set-keychain-settings -lut 3600 "$KEYCHAIN"
+    security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+    echo "$MAC_CERT_P12" | base64 --decode > build/signing.p12
+    security import build/signing.p12 -k "$KEYCHAIN" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+    rm -f build/signing.p12
+    security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+    security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+    # A self-made certificate is not trusted by default; codesign needs it trusted.
+    security find-certificate -c "Floice Code Signing" -p "$KEYCHAIN" > build/signing.pem
+    if [ -n "${CI:-}" ]; then
+        sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain build/signing.pem
+    else
+        security add-trusted-cert -r trustRoot -p codeSign -k "$KEYCHAIN" build/signing.pem
+    fi
+    IDENTITY="Floice Code Signing"
+    echo "Signing with the Floice certificate"
+else
+    echo "No signing certificate given, signing ad-hoc"
+fi
+codesign --force --deep --sign "$IDENTITY" --identifier app.floice dist/Floice.app
+codesign --verify --deep dist/Floice.app
+codesign -d -r- dist/Floice.app 2>&1 | grep -i "designated" || true
 
 STAGE=build/dmg
 rm -rf "$STAGE"
