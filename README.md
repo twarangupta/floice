@@ -2,6 +2,8 @@
 
 [![Build](https://github.com/twarangupta/floice/actions/workflows/build.yml/badge.svg)](https://github.com/twarangupta/floice/actions/workflows/build.yml) [![Latest release](https://img.shields.io/github/v/release/twarangupta/floice)](https://github.com/twarangupta/floice/releases/latest)
 
+**Download:** [Windows](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Setup.exe) · [Mac](https://github.com/twarangupta/floice/releases/latest/download/Floice-Mac.dmg) · Mac with Homebrew: `brew install --cask twarangupta/floice/floice` · [install steps](#download)
+
 Voice typing for Windows and Mac. Hold the Left Alt key (Right Option on a Mac), speak, let go, and your words are pasted where your cursor is.
 
 Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and gets technical words like React, TypeScript, PostgreSQL and Docker right. Free and open source; you bring your own free Groq key.
@@ -13,6 +15,7 @@ Works in any app (ChatGPT, Claude, VS Code, Notepad, browsers, chat apps) and ge
 | --- | --- |
 | Windows 10 or 11 | [Download for Windows](https://github.com/twarangupta/floice/releases/latest/download/Floice-Windows-Setup.exe) |
 | Mac with an Apple chip (M1 or newer) | [Download for Mac](https://github.com/twarangupta/floice/releases/latest/download/Floice-Mac.dmg) |
+| Mac, with Homebrew | `brew install --cask twarangupta/floice/floice` |
 
 Then follow the 3 or 4 steps for your computer below. It takes about two minutes.
 
@@ -32,7 +35,7 @@ No install wanted? Use the [portable version](https://github.com/twarangupta/flo
 
 Needs a Mac with an Apple chip (M1 or newer) and macOS 11 or newer.
 
-1. Open the file you downloaded and drag Floice into Applications.
+1. Open the file you downloaded and drag Floice into Applications. (With Homebrew, `brew install --cask twarangupta/floice/floice` does this step for you.)
 2. Open Floice from Applications. macOS says "Floice" Not Opened, because Floice is not signed with a paid Apple account. Click Done, then open System Settings, Privacy & Security, scroll down and click "Open Anyway" next to Floice. Enter your Mac password and click Open Anyway again. You only do this the first time.
 3. When asked, allow Accessibility: System Settings, Privacy & Security, Accessibility, turn on Floice. Then quit Floice from the mic icon in the menu bar and open it again.
 4. Floice asks for a Groq key. Get one free at https://console.groq.com/keys and paste it in. Allow the microphone the first time you speak.
