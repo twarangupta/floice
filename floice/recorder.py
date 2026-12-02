@@ -207,6 +207,7 @@ class Recorder:
         self.heard_voice = False
         self._quietest = float("inf")
         self.device_name = ""
+        self.flowing = False  # True once the mic actually delivers sound
 
     @property
     def active(self) -> bool:
@@ -228,6 +229,7 @@ class Recorder:
         if self._stream is not None:
             return
         self._skip_frames = int(skip_seconds * SAMPLE_RATE)
+        self.flowing = False
         self._chunks = []
         self._rms = []
         self._frames = 0
@@ -273,6 +275,7 @@ class Recorder:
         return stream
 
     def _callback(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
+        self.flowing = True
         if status:
             log.debug("Audio status: %s", status)
         if self._skip_frames > 0:

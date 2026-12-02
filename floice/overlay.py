@@ -282,13 +282,36 @@ class Overlay:
 
     # ------------------------------------------------------------ states (UI interface)
 
-    def show_listening(self, mic: str = "") -> None:
+    def _listening_width(self, mic: str) -> float:
+        S = self.S
+        return S(210) + (self.f_small.getlength(mic) + S(14) if mic else 0)
+
+    def show_listening(self, mic: str = "", live: bool = True) -> None:
+        """The recording pill. With live=False the mic is grey: the microphone is still
+        switching on. set_listening(live=True) turns it red when sound flows."""
         S = self.S
         self._level = self._level_target = 0.0
         self._elapsed = 0.0
-        self._data = {"mic": mic}
-        extra = self.f_small.getlength(mic) + S(14) if mic else 0
-        self._start("listening", S(210) + extra, S(42), self._draw_listening, animated=True)
+        self._data = {"mic": mic, "live": live}
+        self._start("listening", self._listening_width(mic), S(42), self._draw_listening, animated=True)
+
+    def set_listening(self, mic: str = "", live: bool = True) -> None:
+        if self.mode != "listening":
+            return
+        self._data["live"] = live
+        if mic != self._data.get("mic"):
+            self._data["mic"] = mic
+            self._size = (int(round(self._listening_width(mic))), self._size[1])
+            self._render()
+            self._place(*self._size)
+        self._dirty = True
+
+    def flush(self) -> None:
+        """Draw now, before something slow (opening the mic) holds up the event loop."""
+        try:
+            self.root.update_idletasks()
+        except Exception:
+            pass
 
     def _draw_listening(self, f: Frame, t: float) -> None:
         S = self.S
@@ -296,9 +319,12 @@ class Overlay:
         self._panel(f)
         # mic badge with a glow that follows your voice
         bx, br = S(21), S(13.5)
-        glow = br + S(2) + self._level * S(5.5)
-        f.circle(bx, cy, glow, COL["red"], alpha=int(45 + 60 * self._level))
-        f.circle(bx, cy, br, COL["red"])
+        live = self._data.get("live", True) if isinstance(self._data, dict) else True
+        badge = COL["red"] if live else COL["muted"]
+        if live:
+            glow = br + S(2) + self._level * S(5.5)
+            f.circle(bx, cy, glow, COL["red"], alpha=int(45 + 60 * self._level))
+        f.circle(bx, cy, br, badge)
         self._mic(f, bx, cy, br / 13, WHITE)
         # voice bars
         x, step, bw = S(46), S(5), S(2.8)
