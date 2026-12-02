@@ -46,6 +46,8 @@ Done. Click into any text box, hold Right Option, speak, and let go.
 2. Hold down Left Alt (Right Option on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen. It also shows which microphone is used.
 3. Let go. Your text is pasted into the text box, and also copied to the clipboard.
 
+Changed your mind while speaking? Press any other key (Esc, a letter, anything but Shift, Ctrl, Alt or Win) while still holding the shortcut, or click the X on the pill. Nothing is sent or pasted.
+
 Floice does not press Enter, so you can check the text before you send it. If you want chat messages sent right away, turn on "Press Enter after pasting" in Settings.
 
 Left Alt is just the default. Using it in a normal combination, like Alt+Tab, still works and does not start dictation. To use a different shortcut, open Settings, click Change next to the shortcut, and press one key (like F8) or a combination (like Ctrl+Alt+D). If you prefer to tap once to start and tap again to stop, change "How it works" in Settings.

@@ -260,3 +260,61 @@ class HotkeyListener:
             user32.UnhookWindowsHookEx(self._hook)
             self._hook = None
             log.info("Hotkey unregistered")
+
+
+# Shift, Ctrl, Alt and Win (both sides and the general codes): pressing these alone
+# never cancels a recording.
+MODIFIER_VKS = frozenset({0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C, 0x14})
+
+
+class KeyWatcher:
+    """While Floice records: calls `on_other_key` once when any key that is not part of
+    the shortcut and not a modifier is pressed (so typing cancels the recording)."""
+
+    def __init__(self, hotkey: str, on_other_key: Callable[[], None]):
+        _mods, vk = parse_hotkey(hotkey)
+        self.ignore = {vk}
+        self.on_other_key = on_other_key
+        self._thread: threading.Thread | None = None
+        self._thread_id = 0
+        self._ready = threading.Event()
+        self._proc = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="key-watch", daemon=True)
+        self._thread.start()
+        self._ready.wait(1)
+
+    def stop(self) -> None:
+        if self._thread_id:
+            user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+
+    def _run(self) -> None:
+        self._thread_id = kernel32.GetCurrentThreadId()
+        fired = False
+
+        def proc(code, wparam, lparam):
+            nonlocal fired
+            try:
+                if code == 0 and not fired and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                    kb = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                    if (not kb.flags & LLKHF_INJECTED and kb.vkCode not in self.ignore
+                            and kb.vkCode not in MODIFIER_VKS):
+                        fired = True
+                        self.on_other_key()
+            except Exception:
+                log.exception("Key watch failed")
+            return user32.CallNextHookEx(None, code, wparam, lparam)
+
+        self._proc = HOOKPROC(proc)
+        hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
+        self._ready.set()
+        if not hook:
+            log.warning("Could not watch keys while recording (error %d)", ctypes.get_last_error())
+            return
+        msg = wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) not in (0, -1):
+                pass
+        finally:
+            user32.UnhookWindowsHookEx(hook)

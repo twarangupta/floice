@@ -293,3 +293,32 @@ class KeyRecorder:
         else:
             self.result = ("ok", "+".join(mods + [name]))
         return True
+
+
+class KeyWatcher:
+    """While Floice records: calls `on_other_key` once when any key that is not part of
+    the shortcut is pressed (modifiers alone never count), so typing cancels the recording."""
+
+    def __init__(self, hotkey: str, on_other_key: Callable[[], None]):
+        _mods, self.keycode = parse_hotkey(hotkey)
+        self.on_other_key = on_other_key
+        self._tap: _Tap | None = None
+        self._fired = False
+
+    def start(self) -> None:
+        tap = _Tap(self._on_key)
+        if tap.start():
+            tap.stop()
+            return
+        self._tap = tap
+
+    def stop(self) -> None:
+        if self._tap is not None:
+            self._tap.stop()
+            self._tap = None
+
+    def _on_key(self, kind: str, keycode: int, flags: int, repeat: bool) -> bool:  # noqa: ARG002
+        if kind == "down" and not repeat and not self._fired and keycode != self.keycode:
+            self._fired = True
+            self.on_other_key()
+        return False

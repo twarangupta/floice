@@ -104,3 +104,33 @@ def test_old_preview_default_moves_to_new(tmp_path, monkeypatch):
     assert cfg["preview_seconds"] == 2.5 and cfg["hotkey"] == "shift+x"
     (tmp_path / "config.json").write_text(json.dumps({"preview_seconds": 4, "auto_enter": False}))
     assert config.load_config()["preview_seconds"] == 4  # chosen in 0.3.0 or later: kept
+
+
+def test_other_key_cancels_only_while_held(appdata, monkeypatch):
+    import floice.app as app_mod
+    watchers = []
+
+    class FakeWatcher:
+        def __init__(self, hotkey, on_other):
+            self.on_other, self.stopped = on_other, False
+            watchers.append(self)
+
+        def start(self):
+            pass
+
+        def stop(self):
+            self.stopped = True
+
+    import floice.hotkey
+    monkeypatch.setattr(floice.hotkey, "KeyWatcher", FakeWatcher)
+    cfg = config.load_config()
+    cfg["trigger_mode"] = "toggle"
+    c = app_mod.Controller(cfg, "gsk_test", ui=SilentUI())
+    c.recorder = FakeRecorder()
+    c.handle(("hotkey",))
+    assert c.state == app_mod.RECORDING
+    c.handle(("hotkey_interrupt",))  # a letter pressed while holding the shortcut
+    assert c.state == app_mod.IDLE
+    c.handle(("hotkey",))
+    c.handle(("hotkey_release", 0.1))  # let go (tap to start): typing no longer cancels
+    assert watchers[-1].stopped and c.state == app_mod.RECORDING

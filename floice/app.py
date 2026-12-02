@@ -156,6 +156,7 @@ class Controller:
         )
         self._transcriber: Transcriber | None = None
         self._last_mic = ""
+        self._watcher = None
         self._job = 0
         self.last_audio: Recording | None = None   # kept for retry after an error
         self.previous_clipboard: str | None = None  # for undo
@@ -176,12 +177,13 @@ class Controller:
         if kind == "hotkey":
             self.on_press()
         elif kind == "hotkey_interrupt":
-            # A one-key shortcut was used together with another key (Right Ctrl+C):
-            # that was not meant as dictation, so drop it quietly.
+            # Another key was pressed while recording (or a one-key shortcut was used in a
+            # combination like Alt+Tab): drop the recording quietly, nothing is pasted.
             if self.state == RECORDING:
-                log.info("Shortcut key used with another key, recording cancelled")
+                log.info("Another key pressed, recording cancelled")
                 self.cancel()
         elif kind == "hotkey_release":
+            self._watch_keys(False)  # other keys only cancel while the shortcut is held
             self.on_release(event[1])
         elif kind == "paste_failed":
             if self.last_text == event[1]:
@@ -264,6 +266,7 @@ class Controller:
             return
         self.state = RECORDING
         self._set_tray_recording(True)
+        self._watch_keys(True)
         try:
             from .paste import remember_target
             remember_target()  # before our pill appears
@@ -277,7 +280,26 @@ class Controller:
         if self.tray is not None:
             self.tray.set_mic(mic)
 
+    def _watch_keys(self, on: bool) -> None:
+        """While the shortcut is held, any other key (not a modifier, not the shortcut)
+        cancels the recording. Starts with the recording, stops when the shortcut is let go."""
+        watcher, self._watcher = self._watcher, None
+        if watcher is not None:
+            try:
+                watcher.stop()
+            except Exception:
+                log.debug("Could not stop the key watch", exc_info=True)
+        if on:
+            try:
+                from .hotkey import KeyWatcher
+                self._watcher = KeyWatcher(self.cfg["hotkey"], lambda: self.post("hotkey_interrupt"))
+                self._watcher.start()
+            except Exception:
+                log.debug("Could not watch keys while recording", exc_info=True)
+                self._watcher = None
+
     def cancel(self) -> None:
+        self._watch_keys(False)
         if self.state == RECORDING:
             self.recorder.abort()
             self.state = IDLE
@@ -285,6 +307,7 @@ class Controller:
             self.ui.hide()
 
     def stop_and_transcribe(self) -> None:
+        self._watch_keys(False)
         rec = self.recorder.stop()
         self.state = IDLE
         self._set_tray_recording(False)
