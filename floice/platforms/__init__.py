@@ -60,7 +60,7 @@ _SOLO_LABELS = (
      "lshift": "Left Shift", "rshift": "Right Shift", "lwin": "Left Win", "rwin": "Right Win",
      "capslock": "Caps Lock", "scrolllock": "Scroll Lock"}
 )
-DEFAULT_HOTKEY = "ralt" if IS_MAC else "rctrl"
+DEFAULT_HOTKEY = "ralt" if IS_MAC else "lalt"  # Right Option on a Mac, Left Alt on Windows
 
 
 def solo_key(hotkey: str) -> str | None:

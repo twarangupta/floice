@@ -75,6 +75,35 @@ SIDE_VK = {"lctrl": 0xA2, "rctrl": 0xA3, "lshift": 0xA0, "rshift": 0xA1,
 WH_KEYBOARD_LL = 13
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 LLKHF_INJECTED = 0x10
+VK_MENU_MASK = 0xE8  # an unassigned key code, pressed so a lone Alt does not open the menu bar
+ALT_VKS = {0xA4: False, 0xA5: True}  # left Alt, right Alt (an "extended" key)
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class _INPUT(ctypes.Structure):
+    class _U(ctypes.Union):
+        _fields_ = [("ki", _KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
+    _anonymous_ = ("u",)
+    _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+
+user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+user32.SendInput.restype = wintypes.UINT
+
+
+def _release_alt_quietly(vk: int) -> None:
+    """Let go of Alt without the active app opening its menu bar (it does that when Alt is
+    pressed and released alone). Press an unused key first, then release Alt."""
+    extended = 0x0001 if ALT_VKS.get(vk) else 0
+    keys = (_INPUT * 3)()
+    for item, (code, flags) in zip(keys, ((VK_MENU_MASK, 0), (VK_MENU_MASK, 0x0002), (vk, 0x0002 | extended))):
+        item.type = 1  # INPUT_KEYBOARD
+        item.ki = _KEYBDINPUT(wVk=code, wScan=0, dwFlags=flags, time=0, dwExtraInfo=0)
+    user32.SendInput(3, keys, ctypes.sizeof(_INPUT))
 LRESULT = ctypes.c_ssize_t
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
@@ -205,6 +234,9 @@ class HotkeyListener:
                         if kb.vkCode == target:
                             solo.down() if down else solo.up()
                             if swallow:
+                                return 1
+                            if not down and target in ALT_VKS:
+                                _release_alt_quietly(target)  # instead of this Alt release
                                 return 1
                         elif down:
                             solo.other_key()
