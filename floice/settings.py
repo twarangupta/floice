@@ -461,7 +461,7 @@ class SettingsWindow:
             self.win.after(50, self._poll_recorder)
             return
         self._side = None
-        self.hotkey_hint.config(text="Press one key like Right Ctrl or F8, or a combination. Esc cancels.")
+        self.hotkey_hint.config(text="Press one key like Left Alt or F8, or a combination. Esc cancels.")
         self.win.focus_force()
 
     def _poll_recorder(self) -> None:
