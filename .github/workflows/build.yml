@@ -102,7 +102,7 @@ jobs:
 
   build-mac:
     name: build-mac
-    runs-on: macos-14  # Apple chips (arm64); usually a shorter queue than macos-latest
+    runs-on: macos-15  # Apple chips (arm64); often a shorter queue than macos-latest
     steps:
       - uses: actions/checkout@v4
 
