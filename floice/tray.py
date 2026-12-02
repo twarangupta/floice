@@ -59,6 +59,7 @@ class Tray:
             pystray.MenuItem("Recent", pystray.Menu(self._recent_items)),
             pystray.MenuItem("Settings", lambda icon, item: self.controller.post("settings"), default=True),
             pystray.MenuItem("Open history", lambda icon, item: open_in_notepad(config.HISTORY_PATH)),
+            pystray.MenuItem("What's new", lambda icon, item: self.controller.post("whats_new")),
             pystray.MenuItem(STARTUP_LABEL, self._toggle_startup,
                              checked=lambda item: startup.is_enabled()),
             self._update_item(),

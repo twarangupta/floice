@@ -82,4 +82,4 @@ Changes are merged into dev first, then into main after they have been tried on 
 
 ## Releases
 
-Releases are automatic. When the version in floice/__init__.py is raised and that change reaches main, GitHub Actions builds the Windows installer, the portable exe and the Mac .dmg and publishes a release. Every other push to main still builds all three, and you can download them from the run's Artifacts.
+Releases are automatic. Add a few short lines for the new version at the top of CHANGELOG.md (Floice shows them as "What's new", and the tests fail without them). When the version in floice/__init__.py is raised and that change reaches main, GitHub Actions builds the Windows installer, the portable exe and the Mac .dmg and publishes a release. Every other push to main still builds all three, and you can download them from the run's Artifacts.

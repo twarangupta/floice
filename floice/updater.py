@@ -66,7 +66,10 @@ def check(timeout: float = 10) -> dict | None:
             return None
         assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
         log.info("Update available: %s (this is %s)", version, __version__)
-        return {"version": version, "assets": assets, "page": data.get("html_url") or RELEASES_PAGE}
+        from . import whatsnew
+        notes = whatsnew.between(whatsnew.fetch_remote(version), __version__, version)
+        return {"version": version, "assets": assets, "page": data.get("html_url") or RELEASES_PAGE,
+                "notes": notes}
     except Exception as exc:
         log.info("Update check failed: %r", exc)
         return None

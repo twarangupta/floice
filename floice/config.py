@@ -41,6 +41,8 @@ DEFAULTS: dict = {
     "sounds": True,
     # Look for a new Floice version on GitHub when Floice starts.
     "check_updates": True,
+    # The version whose "What's new" was last shown (Floice fills this in).
+    "last_seen_version": "",
     # Your Groq API key. The GROQ_API_KEY environment variable wins if it is set.
     "api_key": "",
     # whisper-large-v3-turbo (fast, default) or whisper-large-v3 (slower, sometimes more accurate).

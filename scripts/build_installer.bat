@@ -29,6 +29,7 @@ echo Version %VERSION%
 rem Folder build (starts faster than the single-file exe).
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --windowed ^
     --name Floice ^
+    --add-data "CHANGELOG.md;." ^
     --icon build\floice.ico ^
     --hidden-import pystray._win32 ^
     --collect-data sv_ttk ^
