@@ -43,7 +43,7 @@ Done. Click into any text box, hold Right Option, speak, and let go.
 ## Use
 
 1. Click into any text box.
-2. Hold down Left Alt (Right Option on a Mac) and speak. A small pill appears at the bottom of the screen right away. The mic in it turns red when the microphone is ready (Bluetooth earbuds can take about a second), so start talking then. The pill also shows which microphone is used.
+2. Hold down Left Alt (Right Option on a Mac) and speak. A small pill with a red mic appears at the bottom of the screen. It also shows which microphone is used.
 3. Let go. Your text is pasted into the text box, and also copied to the clipboard.
 
 Floice does not press Enter, so you can check the text before you send it. If you want chat messages sent right away, turn on "Press Enter after pasting" in Settings.
