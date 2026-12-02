@@ -102,7 +102,7 @@ jobs:
 
   build-mac:
     name: build-mac
-    runs-on: macos-latest  # Apple chips (arm64)
+    runs-on: macos-14  # Apple chips (arm64); usually a shorter queue than macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -127,6 +127,9 @@ jobs:
       - name: Build Floice.app and the disk image
         env:
           PYTHON: python
+          # Self-made signing certificate (repo secrets), so macOS keeps permissions across updates.
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
         run: bash scripts/build_mac.sh
 
       - name: Self-test the built app
