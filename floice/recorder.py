@@ -114,13 +114,18 @@ def resolve_device(name: str | None) -> int | None:
     return None
 
 
+# Windows lists these alongside real microphones; they only stand for "the default".
+NOT_A_MIC = ("Microsoft Sound Mapper", "Primary Sound Capture Driver")
+
+
 def input_names() -> list[str]:
     """Microphone names from the same audio system as the default mic (one entry per mic)."""
     try:
         default_api = sd.query_devices(kind="input")["hostapi"]
         names: list[str] = []
         for d in sd.query_devices():
-            if d["max_input_channels"] > 0 and d["hostapi"] == default_api and d["name"] not in names:
+            if (d["max_input_channels"] > 0 and d["hostapi"] == default_api and d["name"] not in names
+                    and not d["name"].startswith(NOT_A_MIC)):
                 names.append(d["name"])
         return names
     except Exception:

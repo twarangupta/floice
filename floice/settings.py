@@ -53,20 +53,17 @@ def pretty(hotkey: str) -> str:
     return pretty_hotkey(hotkey, sep=" + ")
 
 
-def input_devices() -> list[str]:
-    """Names of microphones, without the duplicates other audio APIs add (on Windows)."""
-    try:
-        import sounddevice as sd
-        default = sd.query_devices(kind="input")
-        hostapi = default["hostapi"]
-        names = []
-        for dev in sd.query_devices():
-            if dev["max_input_channels"] > 0 and dev["hostapi"] == hostapi and dev["name"] not in names:
-                names.append(dev["name"])
-        return names
-    except Exception:
-        log.exception("Could not list microphones")
-        return []
+def input_devices(refresh: bool = True) -> list[str]:
+    """Names of microphones, without the duplicates other audio APIs add (on Windows).
+    With `refresh`, the list is read again first, so earbuds connected after Floice
+    started show up. (Not while recording: that would cut the recording.)"""
+    from .recorder import input_names, refresh_devices
+    if refresh:
+        refresh_devices()
+    names = input_names()
+    if not names:
+        log.warning("No microphones found")
+    return names
 
 
 def _family(root, *names: str) -> str:
@@ -381,7 +378,7 @@ class SettingsWindow:
         page = self._page_frame("Speech")
 
         self._group(page, "Input")
-        mics = [DEFAULT_MIC] + input_devices()
+        mics = [DEFAULT_MIC] + input_devices(refresh=not self.runtime.controller.recorder.active)
         current = self.cfg.get("input_device")
         if isinstance(current, str) and current and current not in mics:
             mics.append(current)
